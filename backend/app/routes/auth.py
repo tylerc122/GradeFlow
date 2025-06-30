@@ -227,16 +227,11 @@ async def google_callback(
         for key, value in response.headers.items():
             if key.lower() == 'set-cookie':
                 redirect.headers[key] = value
-
-        print(f"Created session {session_id} for user {user.id}")
-        print(f"Redirect URL: {FRONTEND_URL}{success_path}")
-        print(f"Cookie headers: {redirect.headers.get('set-cookie')}")
         
         # Test Redis connection
         test_key = f"test:connection:{user.id}"
         session_manager.redis_client.setex(test_key, 60, "test")
         redis_result = session_manager.redis_client.get(test_key)
-        print(f"Redis test result: {redis_result}")
         
         return redirect
     

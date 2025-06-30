@@ -13,14 +13,11 @@ database_url_raw = os.getenv("DATABASE_URL", "sqlite:///./grades.db")
 if database_url_raw.startswith("${db."):
     # Use our manually set DATABASE_URL instead
     DATABASE_URL = os.getenv("MANUALLY_SET_DATABASE_URL", "sqlite:///./grades.db")
-    print(f"Using manual database URL instead of Digital Ocean placeholder")
 else:
     DATABASE_URL = database_url_raw
 
 # Add SQLALCHEMY_DATABASE_URL for compatibility with alembic
 SQLALCHEMY_DATABASE_URL = DATABASE_URL
-
-print(f"Using database connection: {DATABASE_URL[:20]}...")
 
 # Handle special case for SQLite
 if DATABASE_URL.startswith("sqlite"):

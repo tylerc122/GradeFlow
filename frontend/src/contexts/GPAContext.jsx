@@ -92,7 +92,6 @@ export const GPAProvider = ({ children }) => {
   // Load data from general localStorage (for guests or resuming sessions)
   const loadLocalStorageData = (isGuest = false) => {
     if (localStorage.getItem(PENDING_SAVE_KEY)) {
-      console.log("Pending save key exists, skipping general local storage load.");
       return;
     }
 
@@ -103,7 +102,6 @@ export const GPAProvider = ({ children }) => {
                 const { courses: savedCourses, hiddenGPAs: savedHiddenGPAs } = JSON.parse(savedData);
 
                 if (savedCourses?.length > 0) {
-                    console.log("Loading data from general localStorage.");
                     setCourses(savedCourses || []);
                     setHiddenGPAs(savedHiddenGPAs || { overall: false, major: false });
                     setIsEditing(true);
@@ -123,7 +121,6 @@ export const GPAProvider = ({ children }) => {
         timestamp: Date.now()
       };
       localStorage.setItem(PENDING_SAVE_KEY, JSON.stringify(dataToStash));
-      console.log("Stashed current courses to localStorage for pending save.");
     } else {
       localStorage.removeItem(PENDING_SAVE_KEY);
     }
@@ -135,12 +132,9 @@ export const GPAProvider = ({ children }) => {
 
      const stashedDataString = localStorage.getItem(PENDING_SAVE_KEY);
      if (!stashedDataString) {
-       console.log("No pending save data found. Fetching saved GPAs.");
        await fetchSavedGPAs();
        return;
      }
-
-     console.log("Pending save data found. Processing...");
      setConflictStatus('pending');
      let parsedPendingData;
      try {
@@ -168,10 +162,8 @@ export const GPAProvider = ({ children }) => {
             setSavedGPAs(existingSavedGPAs);
 
             if (existingSavedGPAs.length > 0) {
-                console.log("Conflict detected: Pending data and existing saved GPA(s).");
                 setConflictStatus('conflict');
             } else {
-                console.log("No conflict: Pending data exists, but no saved GPA. Saving pending data.");
                 await resolveConflictReplaceSaved();
             }
         } else {
@@ -194,7 +186,6 @@ export const GPAProvider = ({ children }) => {
 
   // If user chose to keep their existing saved GPA
   const resolveConflictKeepSaved = async () => {
-    console.log("Resolving conflict: Keeping saved GPA.");
     localStorage.removeItem(PENDING_SAVE_KEY);
     setPendingData(null);
     setConflictStatus('idle');
@@ -204,7 +195,6 @@ export const GPAProvider = ({ children }) => {
 
   // If user chose to replace saved GPA with the pending one
   const resolveConflictReplaceSaved = async () => {
-    console.log("Resolving conflict: Replacing with pending GPA.");
     if (!pendingData || !pendingData.courses) {
         console.error("Cannot replace: Pending data is missing.");
         localStorage.removeItem(PENDING_SAVE_KEY);
@@ -234,7 +224,6 @@ export const GPAProvider = ({ children }) => {
   // Fetch all saved GPAs from the backend
   const fetchSavedGPAs = async () => {
     if (conflictStatus === 'conflict' || conflictStatus === 'pending') {
-        console.log("Skipping fetchSavedGPAs due to conflict status:", conflictStatus);
         return;
     }
     setIsLoading(true);

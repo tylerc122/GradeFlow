@@ -71,9 +71,6 @@ async def calculate_grades_raw(
         
         # Log processing results
         print(f"Successfully processed {len(assignments)} assignments")
-        print(f"Total points earned: {total_points_earned}")
-        print(f"Total points possible: {total_points_possible}")
-        print(f"Overall grade: {overall_grade}%")
         
         return JSONResponse({
             "assignments": [a.dict() for a in assignments],
@@ -521,7 +518,6 @@ async def update_calculation(
     user_id: int = Depends(session_manager.require_auth)
 ):
     try:
-        print(f"Updating calculation {calculation_id} with data:", calculation_data)
         
         # Find calculation and verify ownership
         calculation = db.query(SavedCalculation).filter(

@@ -171,7 +171,7 @@ const AboutPage = () => {
                     <Typography variant="body1" sx={{ mb: 2 }}>
                       Computer Science student at GWU, currently working at{" "}
                       <Link
-                        href="https://gyfrapp.com/"
+                        href="https://capitalone.com/"
                         target="_blank"
                         rel="noopener noreferrer"
                         sx={{
@@ -180,7 +180,7 @@ const AboutPage = () => {
                           "&:hover": { textDecoration: "underline" },
                         }}
                       >
-                        Gyfr
+                        Capital One
                       </Link>
                       .
                     </Typography>

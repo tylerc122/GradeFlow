@@ -19,11 +19,9 @@ import sys
 # Run database migrations at startup
 def run_migrations():
     try:
-        print("Running database migrations...")
         subprocess.run(["alembic", "upgrade", "head"], check=True)
-        print("Migrations completed successfully")
     except Exception as e:
-        print(f"Error running migrations: {e}", file=sys.stderr)
+        raise e
         # Don't fail app startup if migrations fail
 
 # Run migrations

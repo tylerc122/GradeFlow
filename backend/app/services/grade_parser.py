@@ -98,7 +98,6 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
             assignment.category_confidence = category_match.confidence
             assignment.match_reasons = category_match.match_reasons
             assignments.append(assignment)
-            print(f"Rule-based categorization successful for: {name}")
             
         # If not confident enough, add to pending for OpenAI
         elif available_categories:
