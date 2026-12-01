@@ -13,8 +13,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
-      port: 5173,
-      strictPort: true,
+      // 5173 is the origin the dev API allows; if something else holds it (Afterglow does on
+      // Tyler's Mac) Vite picks the next port and the proxy below still presents :5173.
+      port: Number(env.GF_DEV_PORT) || 5173,
+      strictPort: false,
       proxy: {
         "/api": {
           target: API_TARGET,
@@ -25,6 +27,9 @@ export default defineConfig(({ mode }) => {
                 if (name.toLowerCase().startsWith("x-gf-")) proxyReq.removeHeader(name);
               }
               if (SECRET) proxyReq.setHeader("X-GF-Proxy-Secret", SECRET);
+              // The dev API checks Origin on writes against localhost:5173; keep that true
+              // even when Vite had to fall back to another port. Dev only.
+              if (proxyReq.getHeader("origin")) proxyReq.setHeader("Origin", "http://localhost:5173");
               const ip = req.socket?.remoteAddress?.replace(/^::ffff:/, "");
               if (ip) proxyReq.setHeader("X-GF-Client-IP", ip);
             });
