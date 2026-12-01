@@ -1,0 +1,15 @@
+# top-level deps, compiled into requirements.txt (exact pins + hashes) with:
+#   docker run --rm -v "$PWD":/w -w /w python:3.13-slim sh -c \
+#     "pip install -q pip-tools && pip-compile --generate-hashes --allow-unsafe -o requirements.txt requirements.in"
+fastapi
+uvicorn
+sqlalchemy
+alembic
+psycopg[binary]
+authlib
+httpx
+itsdangerous
+bcrypt
+email-validator
+openai
+tzdata
