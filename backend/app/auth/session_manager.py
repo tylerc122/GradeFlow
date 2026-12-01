@@ -8,6 +8,7 @@ resets on restart, which is fine for what it protects.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import ipaddress
 import logging
 import secrets
@@ -35,24 +36,26 @@ BCRYPT_MAX_BYTES = 72
 _DUMMY_HASH = bcrypt.hashpw(b"not-a-real-password", bcrypt.gensalt(BCRYPT_ROUNDS))
 
 
+def proxy_secret_ok(provided: Optional[str]) -> bool:
+    """Constant-time check of the X-GF-Proxy-Secret header against GF_PROXY_SECRET."""
+    if not config.PROXY_SECRET or provided is None:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), config.PROXY_SECRET.encode("utf-8"))
+
+
 def client_ip(request: Request) -> str:
-    """The real client IP. Proxy headers are only believed when the direct peer is a trusted proxy."""
+    """
+    The visitor's IP for rate limiting. Requests arrive browser -> Vercel -> Cloudflare -> api, so
+    the peer (and CF-Connecting-IP) is Vercel's. The Vercel middleware puts the visitor's IP in
+    X-GF-Client-IP, and that's only believed when the request also carries the proxy secret.
+    Anything else falls back to the direct peer.
+    """
     peer = request.client.host if request.client else "unknown"
-    if not config.TRUSTED_PROXIES:
+    if not proxy_secret_ok(request.headers.get("x-gf-proxy-secret")):
         return peer
+    claimed = request.headers.get("x-gf-client-ip", "").strip()
     try:
-        peer_addr = ipaddress.ip_address(peer)
-    except ValueError:
-        return peer
-    if not any(peer_addr in net for net in config.TRUSTED_PROXIES):
-        return peer
-    forwarded = request.headers.get("cf-connecting-ip")
-    if not forwarded:
-        xff = request.headers.get("x-forwarded-for", "")
-        # rightmost entry is the one the trusted proxy appended
-        forwarded = xff.split(",")[-1].strip() if xff else ""
-    try:
-        return str(ipaddress.ip_address(forwarded))
+        return str(ipaddress.ip_address(claimed))
     except ValueError:
         return peer
 

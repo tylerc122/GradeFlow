@@ -9,7 +9,6 @@ caps how many API calls anyone can make us spend.
 import asyncio
 import hashlib
 import logging
-import os
 import re
 import threading
 import time
@@ -27,7 +26,7 @@ MAX_CATEGORIES = 50
 
 class OpenAICategorizer:
     def __init__(self, api_key: Optional[str] = None):
-        api_key = api_key or os.getenv('OPENAI_API_KEY')
+        api_key = api_key or config.OPENAI_API_KEY
         if not api_key:
             log.info("no OpenAI API key, using rule-based categorization only")
             self.client = None

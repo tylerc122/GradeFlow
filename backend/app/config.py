@@ -4,7 +4,6 @@ Settings, all read from the environment once at startup.
 Production is the default: anything that loosens security (docs, non-Secure cookies, localhost
 origins) has to be turned on explicitly.
 """
-import ipaddress
 import os
 import secrets
 import sys
@@ -29,17 +28,32 @@ def _list(name: str, default: str) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _secret(name: str) -> str:
+    """A secret from NAME_FILE (a Docker secret under /run/secrets) or, failing that, the NAME env var."""
+    path = os.getenv(f"{name}_FILE")
+    if path:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                return fh.read().strip()
+        except OSError as e:
+            sys.exit(f"can't read {name}_FILE: {e.strerror}")
+    return os.getenv(name, "").strip()
+
+
 ENV = os.getenv("ENV", "production").strip().lower()
 IS_DEV = ENV == "development"
+# set by alembic/env.py: the migration run needs DATABASE_URL and nothing else
+MIGRATIONS_ONLY = os.getenv("GF_MIGRATIONS_ONLY") == "1"
+_RELAXED = IS_DEV or MIGRATIONS_ONLY
 
 # Signs the short-lived OAuth state cookie. Must be stable across restarts in prod.
-SECRET_KEY = os.getenv("SECRET_KEY", "")
+SECRET_KEY = _secret("SECRET_KEY")
 if not SECRET_KEY:
-    if IS_DEV:
+    if _RELAXED:
         SECRET_KEY = secrets.token_urlsafe(32)
     else:
         sys.exit("SECRET_KEY must be set outside development")
-elif len(SECRET_KEY) < 32 and not IS_DEV:
+elif len(SECRET_KEY) < 32 and not _RELAXED:
     sys.exit("SECRET_KEY must be at least 32 characters")
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
@@ -53,6 +67,21 @@ for _prefix in ("postgres://", "postgresql://"):
     if DATABASE_URL.startswith(_prefix):
         DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(_prefix):]
         break
+# the password can come from a file instead of sitting in the URL
+_db_password = _secret("DATABASE_PASSWORD")
+if _db_password and not DATABASE_URL.startswith("sqlite"):
+    from sqlalchemy.engine import make_url
+
+    DATABASE_URL = make_url(DATABASE_URL).set(password=_db_password).render_as_string(hide_password=False)
+
+# Every /api request has to carry this shared secret in X-GF-Proxy-Secret. Only the Vercel
+# middleware (and the dev Vite proxy) know it, so the tunnel hostname is useless on its own,
+# and only a request that carries it may name the visitor's IP in X-GF-Client-IP.
+PROXY_SECRET = _secret("GF_PROXY_SECRET")
+if not PROXY_SECRET and not _RELAXED:
+    sys.exit("GF_PROXY_SECRET must be set outside development")
+if PROXY_SECRET and len(PROXY_SECRET) < 32:
+    sys.exit("GF_PROXY_SECRET must be at least 32 characters")
 
 # Origins allowed to make credentialed / state-changing requests (CORS + CSRF origin check).
 ALLOWED_ORIGINS = [
@@ -68,13 +97,9 @@ SESSION_COOKIE_NAME = "__Host-gf_session" if COOKIE_SECURE else "gf_session"
 OAUTH_STATE_COOKIE_NAME = "__Host-gf_oauth" if COOKIE_SECURE else "gf_oauth"
 SESSION_TTL_SECONDS = _int("SESSION_TTL_SECONDS", 7 * 24 * 3600)
 
-# Only these peers may tell us the real client IP (CF-Connecting-IP / X-Forwarded-For).
-# In the compose setup that's the cloudflared container's fixed address.
-TRUSTED_PROXIES = [ipaddress.ip_network(p, strict=False) for p in _list("TRUSTED_PROXIES", "")]
-
 # Google OAuth
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_CLIENT_SECRET = _secret("GOOGLE_CLIENT_SECRET")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "").rstrip("/")
 FRONTEND_SUCCESS_PATH = os.getenv("FRONTEND_SUCCESS_PATH", "/calculator")
@@ -92,6 +117,7 @@ RATE_LIMIT_LOGIN = _int("LOGIN_RATE_LIMIT_MAX", 20)          # per minute per IP
 RATE_LIMIT_LOGIN_FAILS_PER_EMAIL = _int("LOGIN_FAILS_PER_EMAIL", 10)  # per 15 min per account
 RATE_LIMIT_REGISTER = _int("RATE_LIMIT_REGISTER", 20)        # per hour per IP
 RATE_LIMIT_CALCULATE = _int("RATE_LIMIT_CALCULATE", 30)      # per minute per IP
+OPENAI_API_KEY = _secret("OPENAI_API_KEY")
 OPENAI_MAX_CALLS_PER_HOUR = _int("OPENAI_MAX_CALLS_PER_HOUR", 300)  # global spend guard
 
 # Input caps

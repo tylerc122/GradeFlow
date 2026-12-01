@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse, PlainTextResponse
 
 from . import config
-from .auth.session_manager import client_ip, session_manager
+from .auth.session_manager import client_ip, proxy_secret_ok, session_manager
 from .routes.auth import router as auth_router
 from .routes.grades import router as grades_router
 from .routes.users import router as users_router
@@ -72,31 +72,33 @@ class BodySizeLimitMiddleware:
 
         received = 0
         response_started = False
+        rejected = False
 
         async def limited_receive():
-            nonlocal received
+            nonlocal received, rejected
+            if rejected:
+                return {"type": "http.disconnect"}
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > self.max_bytes:
-                    raise _BodyTooLarge()
+                    # answer 413 ourselves and tell the app the client went away, so it stops
+                    # reading (FastAPI would turn an exception here into a generic 400)
+                    rejected = True
+                    if not response_started:
+                        await _send_json(send, 413, "Request body is too large")
+                    return {"type": "http.disconnect"}
             return message
 
-        async def tracking_send(message):
+        async def guarded_send(message):
             nonlocal response_started
+            if rejected:
+                return
             if message["type"] == "http.response.start":
                 response_started = True
             await send(message)
 
-        try:
-            await self.app(scope, limited_receive, tracking_send)
-        except _BodyTooLarge:
-            if not response_started:
-                await _send_json(send, 413, "Request body is too large")
-
-
-class _BodyTooLarge(Exception):
-    pass
+        await self.app(scope, limited_receive, guarded_send)
 
 
 class SecurityHeadersMiddleware:
@@ -130,6 +132,34 @@ def _origin_of(url: str) -> str:
     if not parts.scheme or not parts.netloc:
         return ""
     return f"{parts.scheme}://{parts.netloc}".lower()
+
+
+class ProxySecretMiddleware:
+    """
+    Every request must carry X-GF-Proxy-Secret (added by the Vercel middleware / dev Vite proxy),
+    so the tunnel hostname can't be used to skip Vercel. The one exception is the container
+    healthcheck: GET / from inside the container itself.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        if not config.PROXY_SECRET and config.IS_DEV:
+            return await self.app(scope, receive, send)
+        peer = (scope.get("client") or ("", 0))[0]
+        if scope.get("path") == "/" and scope["method"] in ("GET", "HEAD") and peer in ("127.0.0.1", "::1"):
+            return await self.app(scope, receive, send)
+        provided = None
+        for name, value in scope.get("headers", []):
+            if name == b"x-gf-proxy-secret":
+                provided = value.decode("latin-1")
+                break
+        if not proxy_secret_ok(provided):
+            return await _send_json(send, 403, "Forbidden")
+        return await self.app(scope, receive, send)
 
 
 class CSRFOriginMiddleware:
@@ -216,7 +246,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 # Starlette runs the last-added middleware first, so this list reads inside-out:
-# body limit -> security headers -> CORS -> dot files -> rate limit -> CSRF -> OAuth state -> app
+# body limit -> security headers -> proxy secret -> CORS -> dot files -> rate limit -> CSRF -> OAuth state -> app
 app.add_middleware(
     SessionMiddleware,
     secret_key=config.SECRET_KEY,
@@ -236,6 +266,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-Grade-Categories", "X-Requested-With"],
     max_age=600,  # Cache preflight requests for 10 minutes
 )
+app.add_middleware(ProxySecretMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=config.MAX_BODY_BYTES)
 
