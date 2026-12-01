@@ -1,7 +1,12 @@
+import os
+import re
 from logging.config import fileConfig
 from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from alembic import context
+
+# only the database settings matter here, so the migration container doesn't need the app's secrets
+os.environ.setdefault("GF_MIGRATIONS_ONLY", "1")
 from app.database.database import SQLALCHEMY_DATABASE_URL
 from app.database.models import Base
 
@@ -45,6 +50,29 @@ def run_migrations_online() -> None:
 
         with context.begin_transaction():
             context.run_migrations()
+            grant_app_role(connection)
+
+
+def grant_app_role(connection) -> None:
+    """
+    Migrations run as the owner role; the API runs as APP_DB_ROLE, which only gets row access
+    (select/insert/update/delete) on the app's tables and use of their sequences, nothing on
+    alembic_version, and can't create or alter anything. Re-applied after every migration run,
+    so tables from a restore or a new migration are always covered.
+    """
+    role = os.getenv("APP_DB_ROLE", "").strip()
+    if not role:
+        return
+    if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", role):
+        raise SystemExit("APP_DB_ROLE must be a plain lowercase role name")
+    for stmt in (
+        f"GRANT USAGE ON SCHEMA public TO {role}",
+        f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role}",
+        f"REVOKE ALL ON TABLE public.alembic_version FROM {role}",
+        f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role}",
+    ):
+        connection.execute(text(stmt))
+
 
 if context.is_offline_mode():
     run_migrations_offline()
