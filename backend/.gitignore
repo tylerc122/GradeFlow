@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.db
+cache/
+DEV_TEST_ACCOUNT.md
