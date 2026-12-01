@@ -4,11 +4,23 @@ Attempts to use category_matcher first, using rule based regex patterns.
 If that fails, uses OpenAI to categorize.
 """
 
+import logging
+import math
+import time
 from typing import List, Optional
 from ..models.grade_models import Assignment
 from .category_matcher import CategoryMatcher
 from .shared_services import openai_categorizer
 import re
+
+log = logging.getLogger("gradeflow.parser")
+
+# Input caps. Lines longer than this can't be an assignment row, and dropping them keeps the
+# regex scan linear. The assignment cap bounds work (and OpenAI batches) per request.
+MAX_LINE_CHARS = 500
+MAX_ASSIGNMENTS = 1000
+MAX_OPENAI_BATCHES = 20
+OPENAI_DEADLINE_SECONDS = 30
 
 async def parse_blackboard_grades(raw_text: str, available_categories: Optional[List[str]] = None) -> list[Assignment]:
     assignments = []
@@ -18,13 +30,16 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
     category_matcher = CategoryMatcher(available_categories=available_categories)
     
     # Clean up the text - normalize newlines and remove extra spaces
-    clean_text = '\n'.join(line.strip() for line in raw_text.splitlines() if line.strip())
+    clean_text = '\n'.join(
+        line.strip() for line in raw_text.splitlines() if line.strip() and len(line.strip()) <= MAX_LINE_CHARS
+    )
     
     # Create pattern to match assignment blocks
     # Create pattern to match assignment blocks with all possible variations
     pattern = re.compile(
-        # Name can contain any characters
-        r'(?P<name>[^\n]+)\n'
+        # Name can contain any characters. Anchored to a line start (MULTILINE), so the
+        # scan only tries line starts instead of every character, which kept it quadratic
+        r'^(?P<name>[^\n]+)\n'
         # Optional due date line
         r'(?:Due:[^\n]+\n)?'
         # Optional assignment type - make it optional and capture it if present
@@ -43,6 +58,8 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
     # First pass: Parse all assignments and attempt rule-based categorization
     pending_assignments = []
     for match in pattern.finditer(clean_text):
+        if len(assignments) + len(pending_assignments) >= MAX_ASSIGNMENTS:
+            break
         name = match.group('name').strip()
         
         # Remove prefixes like '-Needs Grading', '-In Progress' etc.
@@ -60,18 +77,20 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
             try:
                 score = float(match.group('score'))
             except ValueError:
-                print(f"Error parsing score for {name}")
                 continue
         
         # Handle total points
         try:
             total_points = float(match.group('total'))
         except ValueError:
-            print(f"Error parsing total points for {name}")
+            continue
+        # 400-digit numbers parse as inf, which can't go out as JSON
+        if not (math.isfinite(score) and math.isfinite(total_points)):
             continue
         
         # Check if it's a test type
-        lines_before_status = clean_text[:match.start('status')].split('\n')
+        # (only looks inside the match, the old version re-split all the text before it every time)
+        lines_before_status = match.string[match.start():match.start('status')].split('\n')
         assignment_type = None
         if len(lines_before_status) >= 2 and 'Test' in lines_before_status[-2]:
             assignment_type = 'Test'
@@ -112,7 +131,17 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
     # Process pending assignments with OpenAI in batches
     if pending_assignments:
         batch_size = 5
-        for i in range(0, len(pending_assignments), batch_size):
+        started = time.monotonic()
+        for batch_no, i in enumerate(range(0, len(pending_assignments), batch_size)):
+            if batch_no >= MAX_OPENAI_BATCHES or time.monotonic() - started > OPENAI_DEADLINE_SECONDS:
+                # past the cap, the rest keep their rule-based guess
+                for assignment, _ in pending_assignments[i:]:
+                    category_match = category_matcher.match_category(assignment.name, assignment.assignment_type)
+                    assignment.suggested_category = category_match.category
+                    assignment.category_confidence = category_match.confidence
+                    assignment.match_reasons = category_match.match_reasons
+                    assignments.append(assignment)
+                break
             batch = pending_assignments[i:i + batch_size]
             batch_inputs = [info for _, info in batch]
             try:
@@ -129,7 +158,6 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
                         assignment.suggested_category = category
                         assignment.category_confidence = confidence
                         assignment.match_reasons = ["openai:" + reason for reason in reasons]
-                        print(f"Processed assignment: {assignment.name} (OpenAI confidence: {confidence})")
                     else:
                         # If OpenAI isn't confident, revert to rule-based
                         category_match = category_matcher.match_category(
@@ -140,18 +168,16 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
                             assignment.suggested_category = category_match.category
                             assignment.category_confidence = category_match.confidence
                             assignment.match_reasons = ["openai_fallback:" + reason for reason in category_match.match_reasons]
-                            print(f"OpenAI not confident ({confidence if confidence else 0}), using rule-based: {assignment.name} (confidence: {category_match.confidence})")
                         else:
                             # If rule-based also has zero confidence, don't suggest
                             assignment.suggested_category = None
                             assignment.category_confidence = 0.0
                             assignment.match_reasons = ["low_confidence:both_methods_uncertain"]
-                            print(f"Both methods uncertain for: {assignment.name}")
                     
                     assignments.append(assignment)
                     
             except Exception as e:
-                print(f"OpenAI categorization failed: {str(e)}")
+                log.warning("OpenAI categorization failed: %s", type(e).__name__)
                 # Fall back to rule-based results
                 for assignment, _ in batch:
                     category_match = category_matcher.match_category(
@@ -162,6 +188,5 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
                     assignment.category_confidence = category_match.confidence
                     assignment.match_reasons = ["fallback:" + reason for reason in category_match.match_reasons]
                     assignments.append(assignment)
-                    print(f"Fallback categorization for: {assignment.name}")
 
     return assignments
