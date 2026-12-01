@@ -1,90 +1,253 @@
 """
 Main entry point for the API.
+
+Migrations run from the container entrypoint (docker-entrypoint.sh), not on import.
 """
-from fastapi import FastAPI
+import logging
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
-import os
-import secrets
-from .routes.grades import router as grades_router
+from starlette.responses import JSONResponse, PlainTextResponse
+
+from . import config
+from .auth.session_manager import client_ip, session_manager
 from .routes.auth import router as auth_router
+from .routes.grades import router as grades_router
 from .routes.users import router as users_router
-from .auth.session_manager import session_manager
-from fastapi import Request, HTTPException
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import PlainTextResponse
-import subprocess
-import sys
 
-# Run database migrations at startup
-def run_migrations():
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+log = logging.getLogger("gradeflow")
+
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+ALLOWED_ORIGINS = set(config.ALLOWED_ORIGINS)
+
+SECURITY_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"),
+    (b"cross-origin-opener-policy", b"same-origin"),
+]
+if config.COOKIE_SECURE:
+    SECURITY_HEADERS.append((b"strict-transport-security", b"max-age=31536000"))
+
+
+async def _send_json(send, status: int, detail: str, extra_headers=()):
+    body = JSONResponse({"detail": detail}).body
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode()),
+        *extra_headers,
+    ]
+    await send({"type": "http.response.start", "status": status, "headers": headers})
+    await send({"type": "http.response.body", "body": body})
+
+
+class BodySizeLimitMiddleware:
+    """Rejects bodies over MAX_BODY_BYTES, by Content-Length up front and by counting for chunked uploads."""
+
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        for name, value in scope.get("headers", []):
+            if name == b"content-length":
+                try:
+                    too_big = int(value) > self.max_bytes
+                except ValueError:
+                    return await _send_json(send, 400, "Bad Content-Length")
+                if too_big:
+                    return await _send_json(send, 413, "Request body is too large")
+
+        received = 0
+        response_started = False
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise _BodyTooLarge()
+            return message
+
+        async def tracking_send(message):
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracking_send)
+        except _BodyTooLarge:
+            if not response_started:
+                await _send_json(send, 413, "Request body is too large")
+
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+class SecurityHeadersMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = [
+                    (k, v) for k, v in message.get("headers", [])
+                    if k.lower() != b"server"
+                ]
+                headers.extend(SECURITY_HEADERS)
+                if scope.get("path", "").startswith("/api"):
+                    headers.append((b"cache-control", b"no-store"))
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+def _origin_of(url: str) -> str:
     try:
-        subprocess.run(["alembic", "upgrade", "head"], check=True)
-    except Exception as e:
-        raise e
-        # Don't fail app startup if migrations fail
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    if not parts.scheme or not parts.netloc:
+        return ""
+    return f"{parts.scheme}://{parts.netloc}".lower()
 
-# Run migrations
-run_migrations()
 
-# block requests to hidden files/directories
-class BlockDotFilesMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        if request.url.path.startswith('/.'):
-            return PlainTextResponse("Forbidden", status_code=403)
-        response = await call_next(request)
-        return response
+class CSRFOriginMiddleware:
+    """
+    State-changing requests must come from one of our own origins.
 
-# Rate limiting middleware
-class RateLimitMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        # Skip rate limiting for certain paths if needed
-        # path = request.url.path
-        # if path == "/some-public-endpoint":
-        #     return await call_next(request)
-        
-        # Default limits: 100 requests per minute
-        session_manager.rate_limiter.limit_request(request)
-        
-        # Continue processing the request
-        response = await call_next(request)
-        return response
+    Browsers send Origin on every cross-origin request and on same-origin POST/PUT/PATCH/DELETE,
+    and the Vercel rewrite passes it through. Referer is the fallback for the rare client that
+    leaves Origin out. A request with neither is refused. Together with SameSite=Lax cookies this
+    stops another site from making a signed-in user's browser change their data.
+    """
 
-app = FastAPI(title="Grade Calculator API")
+    def __init__(self, app):
+        self.app = app
 
-# Generate a random secret key for session middleware
-SECRET_KEY = os.getenv("SECRET_KEY", secrets.token_urlsafe(32))
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] not in UNSAFE_METHODS:
+            return await self.app(scope, receive, send)
 
-# Add Middleware to block dot files/directories
-app.add_middleware(BlockDotFilesMiddleware)
+        headers = {k: v for k, v in scope.get("headers", []) if k in (b"origin", b"referer")}
+        origin = headers.get(b"origin", b"").decode("latin-1").strip().lower()
+        if not origin or origin == "null":
+            origin = _origin_of(headers.get(b"referer", b"").decode("latin-1"))
+        if origin not in ALLOWED_ORIGINS:
+            return await _send_json(send, 403, "Cross-site request blocked")
+        return await self.app(scope, receive, send)
 
-# Add SessionMiddleware - required for OAuth
-app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
 
-# Add rate limiting middleware
+class RateLimitMiddleware:
+    """Per-IP limit on every /api route."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope.get("path", "").startswith("/api"):
+            return await self.app(scope, receive, send)
+        ip = client_ip(Request(scope))
+        if session_manager.rate_limiter.hit(f"global:{ip}", config.RATE_LIMIT_GLOBAL, 60):
+            return await _send_json(send, 429, "Too many requests", [(b"retry-after", b"60")])
+        return await self.app(scope, receive, send)
+
+
+class BlockDotFilesMiddleware:
+    """Block requests to hidden files/directories (scanners probing for .env, .git, ...)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and "/." in scope.get("path", ""):
+            response = PlainTextResponse("Forbidden", status_code=403)
+            return await response(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+app = FastAPI(
+    title="Grade Calculator API",
+    docs_url="/docs" if config.IS_DEV else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if config.IS_DEV else None,
+)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    # same shape as FastAPI's default, minus the echoed input (which can be a password)
+    errors = [
+        {"loc": list(err.get("loc", [])), "msg": err.get("msg", ""), "type": err.get("type", "")}
+        for err in exc.errors()
+    ]
+    return JSONResponse({"detail": errors}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    log.exception("unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse({"detail": "Internal server error"}, status_code=500)
+
+
+# Starlette runs the last-added middleware first, so this list reads inside-out:
+# body limit -> security headers -> CORS -> dot files -> rate limit -> CSRF -> OAuth state -> app
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=config.SECRET_KEY,
+    session_cookie=config.OAUTH_STATE_COOKIE_NAME,
+    max_age=600,  # only holds the OAuth state/nonce between /google/login and the callback
+    same_site="lax",
+    https_only=config.COOKIE_SECURE,
+)
+app.add_middleware(CSRFOriginMiddleware)
 app.add_middleware(RateLimitMiddleware)
-
+app.add_middleware(BlockDotFilesMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://www.gradeflow.org",
-        "https://gradeflow.org",
-        "http://localhost:5173"
-    ],
+    allow_origins=config.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-    allow_headers=["*"],
-    expose_headers=["*"],
+    allow_headers=["Content-Type", "X-Grade-Categories", "X-Requested-With"],
     max_age=600,  # Cache preflight requests for 10 minutes
 )
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=config.MAX_BODY_BYTES)
 
 app.include_router(grades_router, prefix="/api/grades", tags=["grades"])
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(users_router, prefix="/api/users", tags=["users"])
 
+
 @app.get("/")
 async def root():
     return {"message": "Grade Calculator API is running"}
+
 
 @app.get("/api/test-cors")
 async def test_cors():
