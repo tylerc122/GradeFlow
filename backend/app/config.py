@@ -114,7 +114,11 @@ for _path in (FRONTEND_SUCCESS_PATH, FRONTEND_ERROR_PATH):
 # Rate limits (requests per window per client IP)
 RATE_LIMIT_GLOBAL = _int("RATE_LIMIT_GLOBAL", 300)          # per minute, every /api route
 RATE_LIMIT_LOGIN = _int("LOGIN_RATE_LIMIT_MAX", 20)          # per minute per IP
-RATE_LIMIT_LOGIN_FAILS_PER_EMAIL = _int("LOGIN_FAILS_PER_EMAIL", 10)  # per 15 min per account
+# failed logins, per 15 min. The hard lock is per (account, IP), so a stranger can't lock the
+# owner out; past the per-account threshold every attempt on that account is just slowed down.
+RATE_LIMIT_LOGIN_FAILS_PER_EMAIL_IP = _int("LOGIN_FAILS_PER_EMAIL_IP", 10)
+LOGIN_SLOWDOWN_AFTER_FAILS = _int("LOGIN_SLOWDOWN_AFTER_FAILS", 30)
+LOGIN_SLOWDOWN_SECONDS = float(os.getenv("LOGIN_SLOWDOWN_SECONDS", "2"))
 RATE_LIMIT_REGISTER = _int("RATE_LIMIT_REGISTER", 20)        # per hour per IP
 RATE_LIMIT_CALCULATE = _int("RATE_LIMIT_CALCULATE", 30)      # per minute per IP
 OPENAI_API_KEY = _secret("OPENAI_API_KEY")
