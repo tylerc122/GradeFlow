@@ -1,0 +1,184 @@
+# GradeFlow on Cygnus: Postgres + the API + a Cloudflare Tunnel. Nothing is published on the host.
+#
+#   ./secrets.sh init                              # once, see secrets.sh
+#   docker compose up -d db api                    # db, migrations, api (never starts the tunnel)
+#   docker compose up --no-log-prefix cloudflared  # the tunnel, run by a systemd unit after the firewall check
+#
+# Secrets are files under deploy/secrets/ (Docker secrets), non-secret settings come from deploy/.env.
+# Fixed subnets + bridge names so the host firewall keeps these containers off the LAN, Tailscale
+# and the host:
+#   egress   172.30.10.0/24  gf-egress    api + cloudflared, outbound internet (Google, OpenAI, Cloudflare)
+#   internal 172.30.11.0/24  gf-internal  db + migrate + api, no route out at all
+
+name: gradeflow
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+# public resolvers only: Docker's default forwards to the host's resolver, which knows
+# Tailscale MagicDNS and LAN names
+x-dns: &dns
+  dns: [1.1.1.1, 9.9.9.9]
+  dns_search: ["."]
+
+services:
+  db:
+    <<: [*hardening, *dns]
+    image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    # run as the image's postgres user from the start, so no root step needs capabilities
+    user: "999:999"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: gradeflow
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_postgres_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    secrets: [db_postgres_password, db_owner_password, db_app_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+      - /tmp:uid=999,gid=999,mode=1777
+    shm_size: 128m
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gradeflow -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 200
+
+  # one-shot: alembic upgrade head as the owner role, then re-grants the app role's row access
+  migrate:
+    <<: [*hardening, *dns]
+    restart: "no"
+    image: gradeflow-api:latest
+    build:
+      context: ../backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENV: production
+      DATABASE_URL: postgresql://gf_owner@db:5432/gradeflow
+      DATABASE_PASSWORD_FILE: /run/secrets/migrate_db_password
+      APP_DB_ROLE: gf_app
+    secrets: [migrate_db_password]
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks: [internal]
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 100
+
+  api:
+    <<: [*hardening, *dns]
+    image: gradeflow-api:latest
+    build:
+      context: ../backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ENV: production
+      DATABASE_URL: postgresql://gf_app@db:5432/gradeflow
+      DATABASE_PASSWORD_FILE: /run/secrets/api_db_password
+      SECRET_KEY_FILE: /run/secrets/api_secret_key
+      GF_PROXY_SECRET_FILE: /run/secrets/api_proxy_secret
+      GOOGLE_CLIENT_SECRET_FILE: /run/secrets/api_google_client_secret
+      OPENAI_API_KEY_FILE: /run/secrets/api_openai_api_key
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-https://www.gradeflow.org/api/auth/google/callback}
+      FRONTEND_URL: ${FRONTEND_URL:-https://www.gradeflow.org}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.gradeflow.org,https://gradeflow.org}
+      COOKIE_SECURE: "true"
+    secrets:
+      - api_db_password
+      - api_secret_key
+      - api_proxy_secret
+      - api_google_client_secret
+      - api_openai_api_key
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks: [internal, egress]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 200
+
+  # nothing depends on this, so "up -d db api" never starts it; a systemd unit runs it in the
+  # foreground (and restarts it) only after checking the host firewall
+  cloudflared:
+    <<: [*hardening, *dns]
+    restart: "no"
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    user: "65532:65532"
+    depends_on:
+      api:
+        condition: service_healthy
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token-file
+      - /run/secrets/tunnel_token
+      - --url
+      - http://api:8000
+    secrets: [tunnel_token]
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+    networks: [egress]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+
+secrets:
+  db_postgres_password: { file: ./secrets/run/db_postgres_password }
+  db_owner_password: { file: ./secrets/run/db_owner_password }
+  db_app_password: { file: ./secrets/run/db_app_password }
+  migrate_db_password: { file: ./secrets/run/migrate_db_password }
+  api_db_password: { file: ./secrets/run/api_db_password }
+  api_secret_key: { file: ./secrets/run/api_secret_key }
+  api_proxy_secret: { file: ./secrets/run/api_proxy_secret }
+  api_google_client_secret: { file: ./secrets/run/api_google_client_secret }
+  api_openai_api_key: { file: ./secrets/run/api_openai_api_key }
+  tunnel_token: { file: ./secrets/run/tunnel_token }
+
+networks:
+  egress:
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: gf-egress
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+          gateway: 172.30.10.1
+  internal:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: gf-internal
+    ipam:
+      config:
+        - subnet: 172.30.11.0/24
+          gateway: 172.30.11.1
+
+volumes:
+  pgdata:

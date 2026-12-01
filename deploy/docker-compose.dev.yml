@@ -1,0 +1,39 @@
+# Dev/testing override: its own project, subnets and bridges (never prod's), API published on
+# Cygnus's Tailscale address only, no tunnel.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build db api
+#
+# Plain http here, so cookies drop the Secure flag (and the __Host- prefix). Everything else
+# (docs off, proxy secret, CSRF origin check, rate limits) behaves like production.
+
+name: gradeflow-dev
+
+services:
+  migrate:
+    image: gradeflow-dev-api:latest
+  api:
+    image: gradeflow-dev-api:latest
+    ports:
+      - "100.111.3.75:8149:8000"
+    environment:
+      COOKIE_SECURE: "false"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+  cloudflared:
+    # never started in dev
+    profiles: ["tunnel"]
+
+networks:
+  egress:
+    driver_opts: !override
+      com.docker.network.bridge.name: gf-dev-egress
+    ipam: !override
+      config:
+        - subnet: 172.30.20.0/24
+          gateway: 172.30.20.1
+  internal:
+    driver_opts: !override
+      com.docker.network.bridge.name: gf-dev-internal
+    ipam: !override
+      config:
+        - subnet: 172.30.21.0/24
+          gateway: 172.30.21.1
