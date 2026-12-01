@@ -126,4 +126,4 @@ OPENAI_MAX_CALLS_PER_HOUR = _int("OPENAI_MAX_CALLS_PER_HOUR", 300)  # global spe
 
 # Input caps
 MAX_BODY_BYTES = _int("MAX_BODY_BYTES", 1024 * 1024)         # 1 MiB for any request body
-MAX_RAW_TEXT_CHARS = _int("MAX_RAW_TEXT_CHARS", 200_000)     # pasted Blackboard text
+MAX_RAW_TEXT_CHARS = _int("MAX_RAW_TEXT_CHARS", 50_000)      # pasted Blackboard text

@@ -19,7 +19,7 @@ from .. import config
 from ..auth.session_manager import session_manager
 from ..database.database import get_db
 from ..database.models import Category, SavedCalculation, User
-from ..services.grade_parser import parse_blackboard_grades
+from ..services.grade_parser import ParserBusy, parse_blackboard_grades
 from ..utils.timezone_utils import format_datetime_for_response
 
 log = logging.getLogger("gradeflow.grades")
@@ -194,6 +194,12 @@ async def calculate_grades_raw(
 
     try:
         assignments = await parse_blackboard_grades(raw_data, available_categories)
+    except ParserBusy:
+        raise HTTPException(
+            status_code=503,
+            detail="GradeFlow is busy right now, try again in a few seconds",
+            headers={"Retry-After": "5"},
+        )
     except Exception:
         log.exception("grade parsing failed")
         raise HTTPException(status_code=400, detail="Couldn't parse the grades")
