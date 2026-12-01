@@ -10,6 +10,7 @@ import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import Toaster from "./components/ui/Toaster";
 import HomePage from "./pages/Home";
+import { safeFrom } from "./lib/nav";
 
 const CalculatorPage = lazy(() => import("./pages/Calculator"));
 const GPAPage = lazy(() => import("./pages/GPA"));
@@ -31,8 +32,9 @@ function RequireAuth({ children }) {
 
 function GuestOnly({ children }) {
   const { user, loading } = useAuth();
+  const loc = useLocation();
   if (loading) return <PageFallback />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) return <Navigate to={safeFrom(loc.state?.from)} replace />;
   return children;
 }
 
