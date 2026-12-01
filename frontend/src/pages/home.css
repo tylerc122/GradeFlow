@@ -374,20 +374,6 @@
   align-content: start;
 }
 
-.link {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-  transition: text-decoration-color var(--dur-fast) ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .link:hover {
-    text-decoration-color: currentColor;
-  }
-}
-
 .faq-list {
   border-top: 1px solid var(--line);
 }
