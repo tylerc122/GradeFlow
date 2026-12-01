@@ -117,8 +117,10 @@
 .saved-del {
   position: absolute;
   right: 0;
+  /* centered with top/margin, not transform: .icon-btn:active scales via transform and
+     would wipe a translate, making the button jump out from under the cursor mid-click */
   top: 50%;
-  transform: translateY(-50%);
+  margin-top: -16px;
 }
 
 @media (hover: hover) and (pointer: fine) {
