@@ -1,0 +1,14 @@
+[Unit]
+Description=Firewall GradeFlow containers off from the LAN, Tailscale and host
+DefaultDependencies=no
+After=network-pre.target
+Wants=network-pre.target
+Before=docker.service network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/gradeflow-isolation.sh
+
+[Install]
+WantedBy=multi-user.target docker.service
