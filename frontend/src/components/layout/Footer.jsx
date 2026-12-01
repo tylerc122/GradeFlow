@@ -1,8 +1,10 @@
 import { Link } from "react-router";
 import Logo from "../ui/Logo";
+import { useAuth } from "../../state/auth";
 import "./footer.css";
 
 export default function Footer() {
+  const { user } = useAuth();
   return (
     <footer className="footer">
       <div className="container footer-inner">
@@ -18,8 +20,17 @@ export default function Footer() {
           </div>
           <div>
             <h3>Account</h3>
-            <Link to="/login">Log in</Link>
-            <Link to="/register">Create account</Link>
+            {user ? (
+              <>
+                <Link to="/dashboard">Dashboard</Link>
+                <Link to="/grades">Saved grades</Link>
+              </>
+            ) : (
+              <>
+                <Link to="/login">Log in</Link>
+                <Link to="/register">Create account</Link>
+              </>
+            )}
           </div>
           <div>
             <h3>About</h3>
