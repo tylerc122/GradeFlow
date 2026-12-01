@@ -1,0 +1,97 @@
+.auth {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--sp-5);
+  padding: var(--sp-12) var(--sp-4) var(--sp-16);
+}
+
+.auth-card {
+  width: min(400px, 100%);
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.auth-mark {
+  justify-self: start;
+  border-radius: 10px;
+  margin-bottom: var(--sp-2);
+}
+
+.auth-title {
+  font-size: var(--text-2xl);
+  letter-spacing: -0.03em;
+}
+
+.auth-sub {
+  color: var(--text-2);
+  margin-top: calc(var(--sp-4) * -1 + 4px);
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.auth-form .btn-lg,
+.google-btn {
+  width: 100%;
+}
+
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.auth-foot {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.auth-foot a {
+  color: var(--text);
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.pw-field {
+  position: relative;
+}
+
+.pw-field .input {
+  padding-right: 64px;
+}
+
+.pw-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 26px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  font-weight: 550;
+  color: var(--text-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pw-toggle:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+}
