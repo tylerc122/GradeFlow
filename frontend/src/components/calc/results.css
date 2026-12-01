@@ -314,6 +314,10 @@
   gap: 4px;
 }
 
+.score-edit > .faint {
+  min-width: 3.4em;
+}
+
 .score-input {
   width: 72px;
   height: 30px;

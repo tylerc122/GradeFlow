@@ -145,7 +145,7 @@ function Editor({ calc, onSaved }) {
           <Button variant="ghost" icon={Copy} onClick={() => setCopyOpen(true)}>
             Save a copy
           </Button>
-          <Button variant="primary" icon={dirty ? undefined : Check} onClick={save} loading={saving} disabled={!dirty}>
+          <Button variant={dirty ? "primary" : "secondary"} icon={dirty ? undefined : Check} onClick={save} loading={saving} disabled={!dirty}>
             {dirty ? "Save changes" : "Saved"}
           </Button>
         </div>

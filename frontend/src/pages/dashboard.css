@@ -301,13 +301,13 @@
   .dash-stats {
     grid-template-columns: 1fr 1fr;
   }
+  .dash-stat + .dash-stat {
+    padding-left: var(--sp-4);
+  }
   .dash-stat:nth-child(3) {
     grid-column: 1 / -1;
     padding-left: 0;
     border-left: 0;
     border-top: 1px solid var(--line);
-  }
-  .dash-stat + .dash-stat {
-    padding-left: var(--sp-4);
   }
 }

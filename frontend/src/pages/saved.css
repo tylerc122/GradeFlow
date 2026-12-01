@@ -209,14 +209,11 @@
   min-width: 0;
 }
 
-.title-edit {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
 .title-edit .icon-btn {
   opacity: 0.6;
+  vertical-align: middle;
+  margin-left: var(--sp-1);
+  transform: translateY(-2px);
 }
 
 .title-input {
