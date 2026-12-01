@@ -1,0 +1,247 @@
+.saved {
+  max-width: 920px;
+}
+
+.saved-tools {
+  display: flex;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+
+.saved-search {
+  position: relative;
+  flex: 1;
+}
+
+.saved-search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.saved-search .input {
+  padding-left: 34px;
+}
+
+.saved-sort .select {
+  width: 180px;
+}
+
+.saved-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.saved-item {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+
+.saved-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: var(--sp-5);
+  min-height: 76px;
+  padding: var(--sp-3) 56px var(--sp-3) var(--sp-3);
+  margin-inline: calc(var(--sp-3) * -1);
+  border-radius: var(--radius);
+  transition: background-color var(--dur-fast) ease;
+}
+
+.saved-skel {
+  padding-right: var(--sp-3);
+  grid-template-columns: 1fr auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.saved-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.saved-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  min-width: 0;
+}
+
+.saved-meta {
+  font-size: var(--text-sm);
+}
+
+.saved-grade {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.saved-letter {
+  font-size: var(--text-xs);
+  font-weight: 650;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  transform: translateY(-2px);
+}
+
+.saved-grade[data-tone="good"] .saved-letter {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+
+.saved-go {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease-out), color var(--dur-fast) ease;
+}
+
+.saved-del {
+  position: absolute;
+  right: 0;
+  /* centered with top/margin, not transform: .icon-btn:active scales via transform and
+     would wipe a translate, making the button jump out from under the cursor mid-click */
+  top: 50%;
+  margin-top: -16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .saved-row:hover {
+    background: var(--bg-hover);
+  }
+  .saved-row:hover .saved-go {
+    color: var(--text);
+    transform: translate(2px, -2px);
+  }
+  .saved-del {
+    opacity: 0;
+    transition: opacity var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  }
+  .saved-item:hover .saved-del,
+  .saved-del:focus-visible {
+    opacity: 1;
+  }
+}
+
+.saved-none {
+  padding: var(--sp-6) 0;
+}
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-3);
+  padding: var(--sp-12) 0;
+  max-width: 460px;
+}
+
+.empty h2 {
+  font-size: var(--text-xl);
+  letter-spacing: -0.02em;
+}
+
+.empty .btn {
+  margin-top: var(--sp-2);
+}
+
+@media (max-width: 560px) {
+  .saved-tools {
+    flex-direction: column;
+  }
+  .saved-sort .select {
+    width: 100%;
+  }
+  .saved-go {
+    display: none;
+  }
+  .saved-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-3);
+    padding-right: 44px;
+  }
+}
+
+/* ---------- Saved calculation ---------- */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--sp-5);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-2);
+  border-radius: 6px;
+  transition: color var(--dur-fast) ease;
+}
+
+.back-link svg {
+  width: 15px;
+  height: 15px;
+  transition: transform var(--dur) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .back-link:hover {
+    color: var(--text);
+  }
+  .back-link:hover svg {
+    transform: translateX(-2px);
+  }
+}
+
+.saved-title {
+  min-width: 0;
+}
+
+.title-edit .icon-btn {
+  opacity: 0.6;
+  vertical-align: middle;
+  margin-left: var(--sp-1);
+  transform: translateY(-2px);
+}
+
+.title-input {
+  height: 48px;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  max-width: 560px;
+}
+
+.unsaved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  margin-right: var(--sp-2);
+}
+
+.unsaved-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.calc-head-actions {
+  align-items: center;
+}

@@ -1,45 +1,22 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/calc.svg"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GradeFlow - Paused</title>
-    <style>
-      body {
-        margin: 0;
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: system-ui, -apple-system, sans-serif;
-        background: #0f172a;
-        color: #e2e8f0;
-      }
-      .container {
-        text-align: center;
-        padding: 20px;
-      }
-      h1 {
-        font-size: 2rem;
-        margin-bottom: 16px;
-      }
-      p {
-        color: #94a3b8;
-        margin: 8px 0;
-        font-size: 1.1rem;
-      }
-      a {
-        color: #60a5fa;
-      }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GradeFlow · Know your grade before the final does</title>
+    <meta name="description" content="Paste your grades from Blackboard, sort them into your syllabus categories, and see exactly what you need on the final. Plus a GPA calculator." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f8f7f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:title" content="GradeFlow" />
+    <meta property="og:description" content="Paste your grades, see exactly what you need on the final." />
+    <meta property="og:url" content="https://www.gradeflow.org" />
+    <script src="/theme-init.js"></script>
+    <script defer data-domain="gradeflow.org" src="https://plausible.io/js/script.outbound-links.tagged-events.js"></script>
   </head>
   <body>
-    <div class="container">
-      <h1>GradeFlow is PAUSED 🐨</h1>
-      <p>i'm currently studying abroad in sydney!</p>
-      <p>the backend is sleeping so i can eat more sushi and snorkel with turtles. see you in august!</p>
-      <p style="margin-top: 24px;">check out what i'm up to at <a href="https://tylercollo.com/#currently" target="_blank">tylercollo.com</a></p>
-    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

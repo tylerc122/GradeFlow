@@ -1,204 +1,110 @@
+import { lazy, Suspense } from "react";
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoration, useLocation } from "react-router";
+import { MotionConfig, motion, useReducedMotion } from "motion/react";
+import { ThemeProvider } from "./state/theme";
+import { AuthProvider, useAuth } from "./state/auth";
+import { ToastProvider } from "./state/toast";
+import { CalcProvider } from "./state/calculator";
+import { GPAProvider } from "./state/gpa";
+import Navbar from "./components/layout/Navbar";
+import Footer from "./components/layout/Footer";
+import Toaster from "./components/ui/Toaster";
+import HomePage from "./pages/Home";
+import { safeFrom } from "./lib/nav";
 
-/**
- * Main app component, handles routing and authentication.
- */
-import React from "react";
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  useLocation,
-  Navigate,
-} from "react-router-dom";
-import { Box, CssBaseline } from "@mui/material";
-import { AnimatePresence } from "framer-motion";
-import { SnackbarProvider } from "notistack";
-import Navbar from "../components/Navbar";
-import HomePage from "../pages/HomePage";
-import Calculator from "../pages/Calculator";
-import SavedCalculation from "../pages/SavedCalculation";
-import AboutPage from "../pages/AboutPage";
-import LoginPage from "../pages/LoginPage";
-import RegisterPage from "../pages/RegisterPage";
-import MyGradesPage from "../pages/MyGradesPage";
-import Dashboard from "../pages/Dashboard";
-import GPACalculatorPage from "../pages/GPACalculatorPage";
-import PageTransition from "../components/animations/PageTransition";
-import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import { CalculatorProvider } from "./contexts/CalculatorContext";
-import { GPAProvider } from "./contexts/GPAContext";
-import { ThemeProvider } from "./contexts/ThemeContext";
-import { UserPreferencesProvider } from "./contexts/UserPreferencesContext";
+const CalculatorPage = lazy(() => import("./pages/Calculator"));
+const GPAPage = lazy(() => import("./pages/GPA"));
+const LoginPage = lazy(() => import("./pages/Login"));
+const RegisterPage = lazy(() => import("./pages/Register"));
+const AboutPage = lazy(() => import("./pages/About"));
+const DashboardPage = lazy(() => import("./pages/Dashboard"));
+const SavedListPage = lazy(() => import("./pages/SavedList"));
+const SavedCalculationPage = lazy(() => import("./pages/SavedCalculation"));
+const NotFoundPage = lazy(() => import("./pages/NotFound"));
 
-// Protected Route component
-const ProtectedRoute = ({ children }) => {
+function RequireAuth({ children }) {
   const { user, loading } = useAuth();
-  const location = useLocation();
-
-  if (loading) {
-    return null;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
+  const loc = useLocation();
+  if (loading) return <PageFallback />;
+  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   return children;
-};
+}
 
-const RedirectIfAuthenticated = ({ children }) => {
+function GuestOnly({ children }) {
   const { user, loading } = useAuth();
-  const location = useLocation();
-
-  if (loading) {
-    return null;
-  }
-
-  // If user is logged in and tries to access login or register, redirect to dashboard
-  if (user) {
-    return <Navigate to="/dashboard" replace />;
-  }
-
+  const loc = useLocation();
+  if (loading) return <PageFallback />;
+  if (user) return <Navigate to={safeFrom(loc.state?.from)} replace />;
   return children;
-};
+}
 
-// Separate component for animated routes
-const AnimatedRoutes = () => {
-  const location = useLocation();
+function PageFallback() {
+  return <div className="page-fallback" aria-busy="true" />;
+}
 
+function Shell() {
+  const loc = useLocation();
+  const reduce = useReducedMotion();
+  // Group nested routes so /grades/1 -> /grades/2 doesn't re-run the entrance.
+  const key = loc.pathname.split("/").slice(0, 2).join("/");
   return (
-    <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
-        <Route
-          path="/"
-          element={
-            <PageTransition>
-              <HomePage />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/login"
-          element={
-            <RedirectIfAuthenticated>
-              <PageTransition>
-                <LoginPage />
-              </PageTransition>
-            </RedirectIfAuthenticated>
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <RedirectIfAuthenticated>
-              <PageTransition>
-                <RegisterPage />
-              </PageTransition>
-            </RedirectIfAuthenticated>
-          }
-        />
-        <Route
-          path="/calculator"
-          element={
-            <PageTransition>
-              <Calculator />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/gpa-calculator"
-          element={
-            <PageTransition>
-              <GPACalculatorPage />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/about"
-          element={
-            <PageTransition>
-              <AboutPage />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <PageTransition>
-                <Dashboard />
-              </PageTransition>
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Protected Routes */}
-        <Route
-          path="/grades"
-          element={
-            <ProtectedRoute>
-              <PageTransition>
-                <MyGradesPage />
-              </PageTransition>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/grades/:id"
-          element={
-            <ProtectedRoute>
-              <PageTransition>
-                <SavedCalculation />
-              </PageTransition>
-            </ProtectedRoute>
-          }
-        />
-      </Routes>
-    </AnimatePresence>
+    <div className="app">
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
+      <Navbar />
+      <motion.main
+        id="main"
+        key={key}
+        className="app-main"
+        initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+      >
+        <Suspense fallback={<PageFallback />}>
+          <Outlet />
+        </Suspense>
+      </motion.main>
+      <Footer />
+      <Toaster />
+      <ScrollRestoration />
+    </div>
   );
-};
+}
 
-// Main App component
-const App = () => {
+const router = createBrowserRouter([
+  {
+    element: <Shell />,
+    children: [
+      { path: "/", element: <HomePage /> },
+      { path: "/calculator", element: <CalculatorPage /> },
+      { path: "/gpa", element: <GPAPage /> },
+      { path: "/gpa-calculator", element: <Navigate to="/gpa" replace /> },
+      { path: "/about", element: <AboutPage /> },
+      { path: "/login", element: <GuestOnly><LoginPage /></GuestOnly> },
+      { path: "/register", element: <GuestOnly><RegisterPage /></GuestOnly> },
+      { path: "/dashboard", element: <RequireAuth><DashboardPage /></RequireAuth> },
+      { path: "/grades", element: <RequireAuth><SavedListPage /></RequireAuth> },
+      { path: "/grades/:id", element: <RequireAuth><SavedCalculationPage /></RequireAuth> },
+      { path: "*", element: <NotFoundPage /> },
+    ],
+  },
+]);
+
+export default function App() {
   return (
-    <Router>
+    <MotionConfig reducedMotion="user">
       <ThemeProvider>
-        <AuthProvider>
-          <UserPreferencesProvider>
-            <CalculatorProvider>
-              <GPAProvider>
-                <SnackbarProvider maxSnack={3}>
-                  <CssBaseline />
-                  <Box
-                    sx={{
-                      display: "flex",
-                      flexDirection: "column",
-                      minHeight: "100vh",
-                      width: "100vw",
-                      overflow: "hidden",
-                    }}
-                  >
-                    <Navbar />
-                    <Box
-                      component="main"
-                      sx={{
-                        flexGrow: 1,
-                        minHeight: "100%",
-                        width: "100%",
-                        overflow: "auto",
-                      }}
-                    >
-                      <AnimatedRoutes />
-                    </Box>
-                  </Box>
-                </SnackbarProvider>
-              </GPAProvider>
-            </CalculatorProvider>
-          </UserPreferencesProvider>
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <GPAProvider>
+              <CalcProvider persist>
+                <RouterProvider router={router} />
+              </CalcProvider>
+            </GPAProvider>
+          </AuthProvider>
+        </ToastProvider>
       </ThemeProvider>
-    </Router>
+    </MotionConfig>
   );
-};
-
-export default App;
+}

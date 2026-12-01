@@ -1,0 +1,126 @@
+/*
+ * GradeFlow design tokens.
+ * Warm paper neutrals, near-black ink, one highlighter accent used sparingly
+ * (your number, focus, the current step). Status colors stay low-chroma.
+ */
+:root {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* type scale (product: fixed rem) */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-display: clamp(2.5rem, 1.6rem + 3.3vw, 4.15rem);
+
+  /* spacing */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+  --sp-24: 96px;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  /* motion (from the animate skill: strong ease-out for UI, ease-in-out for on-screen moves) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur: 200ms;
+  --dur-slow: 260ms;
+
+  --nav-h: 60px;
+  --content-max: 1180px;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: oklch(0.982 0.004 95);
+  --bg-elev: oklch(0.997 0.002 95);
+  --bg-sunken: oklch(0.963 0.005 95);
+  --bg-hover: oklch(0.95 0.006 95);
+  --line: oklch(0.912 0.006 95);
+  --line-strong: oklch(0.855 0.008 95);
+  --text: oklch(0.215 0.01 95);
+  --text-2: oklch(0.46 0.01 95);
+  --text-3: oklch(0.6 0.008 95);
+  --ink: oklch(0.215 0.01 95);
+  --ink-hover: oklch(0.3 0.01 95);
+  --on-ink: oklch(0.985 0.004 95);
+
+  --accent: oklch(0.91 0.165 118);
+  --accent-soft: oklch(0.955 0.08 118);
+  --accent-text: oklch(0.46 0.12 128);
+  --on-accent: oklch(0.24 0.04 120);
+  --focus: oklch(0.62 0.16 128);
+
+  --good: oklch(0.56 0.11 158);
+  --good-soft: oklch(0.95 0.035 158);
+  --warn: oklch(0.64 0.13 70);
+  --warn-soft: oklch(0.96 0.045 80);
+  --bad: oklch(0.56 0.17 28);
+  --bad-soft: oklch(0.96 0.03 28);
+  --info: oklch(0.55 0.1 245);
+  --info-soft: oklch(0.955 0.025 245);
+
+  --shadow-sm: 0 1px 0 oklch(0.2 0.01 95 / 0.04), 0 1px 2px oklch(0.2 0.01 95 / 0.06);
+  --shadow: 0 1px 0 oklch(0.2 0.01 95 / 0.04), 0 2px 6px -1px oklch(0.2 0.01 95 / 0.07),
+    0 12px 28px -12px oklch(0.2 0.01 95 / 0.12);
+  --shadow-lg: 0 1px 0 oklch(0.2 0.01 95 / 0.04), 0 8px 20px -6px oklch(0.2 0.01 95 / 0.1),
+    0 32px 64px -24px oklch(0.2 0.01 95 / 0.22);
+  --highlight-edge: inset 0 1px 0 oklch(1 0 0 / 0.6);
+  --scrim: oklch(0.2 0.01 95 / 0.32);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.168 0.005 95);
+  --bg-elev: oklch(0.205 0.006 95);
+  --bg-sunken: oklch(0.148 0.005 95);
+  --bg-hover: oklch(0.245 0.006 95);
+  --line: oklch(0.275 0.006 95);
+  --line-strong: oklch(0.34 0.007 95);
+  --text: oklch(0.955 0.004 95);
+  --text-2: oklch(0.74 0.007 95);
+  --text-3: oklch(0.575 0.007 95);
+  --ink: oklch(0.945 0.005 95);
+  --ink-hover: oklch(0.88 0.006 95);
+  --on-ink: oklch(0.18 0.006 95);
+
+  --accent: oklch(0.9 0.165 118);
+  --accent-soft: oklch(0.32 0.06 118);
+  --accent-text: oklch(0.88 0.15 118);
+  --on-accent: oklch(0.22 0.04 120);
+  --focus: oklch(0.86 0.15 118);
+
+  --good: oklch(0.76 0.12 158);
+  --good-soft: oklch(0.29 0.04 158);
+  --warn: oklch(0.8 0.12 75);
+  --warn-soft: oklch(0.3 0.045 75);
+  --bad: oklch(0.72 0.14 28);
+  --bad-soft: oklch(0.29 0.05 28);
+  --info: oklch(0.76 0.09 245);
+  --info-soft: oklch(0.28 0.035 245);
+
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow: 0 2px 6px -1px oklch(0 0 0 / 0.35), 0 16px 32px -16px oklch(0 0 0 / 0.5);
+  --shadow-lg: 0 10px 24px -8px oklch(0 0 0 / 0.45), 0 36px 72px -24px oklch(0 0 0 / 0.65);
+  --highlight-edge: inset 0 1px 0 oklch(1 0 0 / 0.05);
+  --scrim: oklch(0.08 0.004 95 / 0.6);
+}
