@@ -1,8 +1,28 @@
 """
 Utility function for timezone conversions, mainly for appearances in the frontend, dashboard, etc.
 """
-from datetime import datetime
-import pytz
+import logging
+from datetime import timezone as dt_timezone
+from functools import lru_cache
+from typing import Optional
+from zoneinfo import ZoneInfo, available_timezones
+
+log = logging.getLogger("gradeflow.tz")
+
+
+@lru_cache(maxsize=1)
+def _valid_zones() -> frozenset:
+    return frozenset(available_timezones()) | {"UTC"}
+
+
+def is_valid_timezone(tz: Optional[str]) -> bool:
+    return isinstance(tz, str) and len(tz) <= 64 and tz in _valid_zones()
+
+
+def clean_timezone(tz: Optional[str], default: str = "UTC") -> str:
+    """Return tz if it's a real IANA zone name, otherwise the default."""
+    return tz if is_valid_timezone(tz) else default
+
 
 def convert_utc_to_timezone(utc_dt, timezone_str="UTC"):
     """
@@ -18,19 +38,16 @@ def convert_utc_to_timezone(utc_dt, timezone_str="UTC"):
     if not utc_dt:
         return None
         
-    if not timezone_str or timezone_str == "UTC":
+    if not timezone_str or timezone_str == "UTC" or not is_valid_timezone(timezone_str):
         return utc_dt
         
     try:
         # If the datetime is naive (no timezone info), assume it's UTC
         if utc_dt.tzinfo is None:
-            utc_dt = utc_dt.replace(tzinfo=pytz.UTC)
-            
-        # Convert to the target timezone
-        user_timezone = pytz.timezone(timezone_str)
-        return utc_dt.astimezone(user_timezone)
-    except Exception as e:
-        print(f"Error converting timezone: {str(e)}")
+            utc_dt = utc_dt.replace(tzinfo=dt_timezone.utc)
+        return utc_dt.astimezone(ZoneInfo(timezone_str))
+    except Exception:
+        log.warning("timezone conversion failed")
         return utc_dt  # Return original if conversion fails
 
 def format_datetime_for_response(utc_dt, timezone_str="UTC", include_timezone=True):
@@ -55,4 +72,4 @@ def format_datetime_for_response(utc_dt, timezone_str="UTC", include_timezone=Tr
         return converted_dt.isoformat()
     else:
         # Format without 'Z' or timezone offset
-        return converted_dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] 
+        return converted_dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]

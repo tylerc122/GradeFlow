@@ -47,3 +47,13 @@ class Category(Base):
     
     # Relationship to SavedCalculation
     calculation = relationship("SavedCalculation", back_populates="categories")
+
+
+class UserSession(Base):
+    """Login sessions. Only a SHA-256 of the cookie token is stored, so a DB leak can't hijack sessions."""
+    __tablename__ = "user_sessions"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False, index=True)

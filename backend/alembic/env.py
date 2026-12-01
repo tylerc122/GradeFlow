@@ -13,7 +13,8 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Set the database URL in the alembic configuration
-config.set_main_option("sqlalchemy.url", SQLALCHEMY_DATABASE_URL)
+# configparser treats % as interpolation, so escape it (url-encoded passwords)
+config.set_main_option("sqlalchemy.url", SQLALCHEMY_DATABASE_URL.replace("%", "%%"))
 
 # Add your model's MetaData object here for 'autogenerate' support
 target_metadata = Base.metadata
