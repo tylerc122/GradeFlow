@@ -182,3 +182,13 @@
     display: inline-grid;
   }
 }
+
+.avatar-placeholder {
+  display: block;
+  border-color: var(--line);
+}
+
+/* signed-out buttons render at full width while /me is pending, just not visibly */
+.nav-auth[data-pending] {
+  visibility: hidden;
+}

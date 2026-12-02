@@ -4,6 +4,24 @@ import { clearUserData } from "./storage";
 import { broadcastAuth, onAuthEvent } from "./session-sync";
 
 const AuthContext = createContext(null);
+
+// Only a layout hint (no user data): lets the nav reserve the right slot before /me answers.
+const HINT = "gf-signed-in";
+export const wasSignedIn = () => {
+  try {
+    return localStorage.getItem(HINT) === "1";
+  } catch {
+    return false;
+  }
+};
+const setHint = (on) => {
+  try {
+    if (on) localStorage.setItem(HINT, "1");
+    else localStorage.removeItem(HINT);
+  } catch {
+    /* private mode */
+  }
+};
 export const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export function AuthProvider({ children }) {
@@ -12,7 +30,8 @@ export function AuthProvider({ children }) {
   const userRef = useRef(null);
   useEffect(() => {
     userRef.current = user;
-  }, [user]);
+    if (!loading) setHint(!!user);
+  }, [user, loading]);
 
   /**
    * Someone else is (or nobody is) signed in now. Going from one account to a different one,
