@@ -5,8 +5,6 @@ Sessions live in Postgres (user_sessions), keyed by a SHA-256 of a random cookie
 Rate limiting is in memory: the API runs as a single process, so that's exact, and it
 resets on restart, which is fine for what it protects.
 """
-from __future__ import annotations
-
 import hashlib
 import hmac
 import ipaddress
@@ -15,8 +13,7 @@ import secrets
 import threading
 import time
 from collections import OrderedDict, deque
-from datetime import datetime, timedelta
-from typing import Optional
+from datetime import timedelta
 
 import bcrypt
 from fastapi import Depends, HTTPException, Request, Response
@@ -25,6 +22,7 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..database.database import get_db
 from ..database.models import User, UserSession
+from ..utils.timezone_utils import utcnow
 
 log = logging.getLogger("gradeflow.auth")
 
@@ -36,7 +34,7 @@ BCRYPT_MAX_BYTES = 72
 _DUMMY_HASH = bcrypt.hashpw(b"not-a-real-password", bcrypt.gensalt(BCRYPT_ROUNDS))
 
 
-def proxy_secret_ok(provided: Optional[str]) -> bool:
+def proxy_secret_ok(provided: str | None) -> bool:
     """Constant-time check of the X-GF-Proxy-Secret header against GF_PROXY_SECRET."""
     if not config.PROXY_SECRET or provided is None:
         return False
@@ -97,10 +95,10 @@ class RateLimiter:
 
     def __init__(self, max_keys: int = MAX_KEYS):
         self.max_keys = max_keys
-        self._hits: "OrderedDict[str, deque]" = OrderedDict()
+        self._hits: OrderedDict[str, deque] = OrderedDict()
         self._lock = threading.Lock()
 
-    def _queue(self, key: str, cap: int, create: bool) -> Optional[deque]:
+    def _queue(self, key: str, cap: int, create: bool) -> deque | None:
         q = self._hits.get(key)
         if q is None:
             if not create:
@@ -178,7 +176,7 @@ class SessionManager:
     def create_session(self, user_id: int, response: Response, db: Session) -> str:
         """Create a new session for a user and set the cookie on the response."""
         token = secrets.token_urlsafe(32)
-        now = datetime.utcnow()
+        now = utcnow()
         # opportunistic cleanup of expired rows
         db.query(UserSession).filter(UserSession.expires_at < now).delete(synchronize_session=False)
         db.add(UserSession(
@@ -201,7 +199,7 @@ class SessionManager:
         )
         return token
 
-    def get_user_id(self, request: Request, db: Session) -> Optional[int]:
+    def get_user_id(self, request: Request, db: Session) -> int | None:
         """Get user ID from session"""
         token = request.cookies.get(self.cookie_name)
         if not token or len(token) > 128:
@@ -212,7 +210,7 @@ class SessionManager:
             .join(User, User.id == UserSession.user_id)
             .filter(
                 UserSession.token_hash == _hash_token(token),
-                UserSession.expires_at > datetime.utcnow(),
+                UserSession.expires_at > utcnow(),
                 User.is_active.isnot(False),
             )
             .first()
@@ -243,7 +241,7 @@ class SessionManager:
         """Hash a password (callers make sure it's <= 72 bytes)"""
         return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(BCRYPT_ROUNDS)).decode("ascii")
 
-    def verify_password(self, plain_password: str, hashed_password: Optional[str]) -> bool:
+    def verify_password(self, plain_password: str, hashed_password: str | None) -> bool:
         """Verify a password against its hash. Always costs one bcrypt check."""
         candidate = plain_password.encode("utf-8")[:BCRYPT_MAX_BYTES]
         if not hashed_password:

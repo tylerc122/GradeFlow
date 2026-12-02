@@ -23,6 +23,11 @@ def clean_timezone(tz: str | None, default: str = "UTC") -> str:
     return tz if is_valid_timezone(tz) else default
 
 
+def utcnow() -> datetime:
+    """Naive UTC now, which is how every timestamp column is stored."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 def format_datetime_for_response(utc_dt: datetime | None, timezone_str: str = "UTC") -> str | None:
     """ISO string of a stored (naive UTC) datetime in the user's zone. UTC ones stay naive."""
     if not utc_dt:

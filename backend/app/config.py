@@ -23,6 +23,13 @@ def _int(name: str, default: int) -> int:
     return int(raw)
 
 
+def _float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return float(raw)
+
+
 def _list(name: str, default: str) -> list[str]:
     raw = os.getenv(name, default)
     return [item.strip() for item in raw.split(",") if item.strip()]
@@ -119,7 +126,7 @@ RATE_LIMIT_LOGIN = _int("LOGIN_RATE_LIMIT_MAX", 20)          # per minute per IP
 # owner out; past the per-account threshold every attempt on that account is just slowed down.
 RATE_LIMIT_LOGIN_FAILS_PER_EMAIL_IP = _int("LOGIN_FAILS_PER_EMAIL_IP", 10)
 LOGIN_SLOWDOWN_AFTER_FAILS = _int("LOGIN_SLOWDOWN_AFTER_FAILS", 30)
-LOGIN_SLOWDOWN_SECONDS = float(os.getenv("LOGIN_SLOWDOWN_SECONDS", "2"))
+LOGIN_SLOWDOWN_SECONDS = _float("LOGIN_SLOWDOWN_SECONDS", 2.0)
 RATE_LIMIT_REGISTER = _int("RATE_LIMIT_REGISTER", 20)        # per hour per IP
 RATE_LIMIT_CALCULATE = _int("RATE_LIMIT_CALCULATE", 30)      # per minute per IP
 OPENAI_API_KEY = _secret("OPENAI_API_KEY")

@@ -10,7 +10,7 @@ only loaded when one calculation is opened.
 import json
 import logging
 import math
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -46,7 +46,7 @@ from ..services.saved_shapes import (
     summary_of,
     summary_results,
 )
-from ..utils.timezone_utils import format_datetime_for_response
+from ..utils.timezone_utils import format_datetime_for_response, utcnow
 
 log = logging.getLogger("gradeflow.grades")
 
@@ -316,7 +316,7 @@ def get_grade_trends(
     user_id: int = Depends(session_manager.require_auth)
 ):
     tz = user_timezone(db, user_id)
-    start_date = datetime.utcnow() - timedelta(days=days)
+    start_date = utcnow() - timedelta(days=days)
     calculations = (
         light_rows(db, user_id)
         .filter(SavedCalculation.created_at >= start_date)

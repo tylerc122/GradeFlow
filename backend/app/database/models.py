@@ -1,10 +1,12 @@
 """
-Controls database models.
+The tables.
 """
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Float, DateTime, JSON
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
-from datetime import datetime
+
+from ..utils.timezone_utils import utcnow
 from .database import Base
+
 
 class User(Base):
     __tablename__ = "users"
@@ -12,14 +14,13 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True)
     name = Column(String)
-    hashed_password = Column(String, nullable=True)  # Make password nullable for OAuth users
-    google_id = Column(String, unique=True, nullable=True, index=True)  # Google ID for OAuth
-    profile_picture = Column(String, nullable=True)  # URL to profile picture
+    hashed_password = Column(String, nullable=True)  # None for Google-only accounts
+    google_id = Column(String, unique=True, nullable=True, index=True)  # Google "sub"
+    profile_picture = Column(String, nullable=True)  # https URL from Google
     is_active = Column(Boolean, default=True)
-    timezone = Column(String, default="UTC")  # Store user's timezone
-    created_at = Column(DateTime, default=datetime.utcnow)
-    
-    # Relationship to SavedCalculations
+    timezone = Column(String, default="UTC")  # IANA name
+    created_at = Column(DateTime, default=utcnow)
+
     calculations = relationship("SavedCalculation", back_populates="user")
 
 class SavedCalculation(Base):
@@ -29,14 +30,13 @@ class SavedCalculation(Base):
     user_id = Column(Integer, ForeignKey("users.id"))
     name = Column(String)
     raw_data = Column(String)
-    results = Column(JSON)  # Store the complete calculation results
-    created_at = Column(DateTime, default=datetime.utcnow)
+    results = Column(JSON)  # the complete results (or a GPA)
+    created_at = Column(DateTime, default=utcnow)
     # "grade" or "gpa", so counts and lists filter in SQL instead of loading every row
     calc_type = Column(String(16), nullable=False, default="grade", server_default="grade")
     # small bounded view (overall grade, counts, per-category grades) for lists and stats
     summary = Column(JSON, nullable=True)
-    
-    # Relationships
+
     user = relationship("User", back_populates="calculations")
     categories = relationship("Category", back_populates="calculation")
 
@@ -47,9 +47,8 @@ class Category(Base):
     calculation_id = Column(Integer, ForeignKey("saved_calculations.id"))
     name = Column(String)
     weight = Column(Float)
-    assignments = Column(JSON)  # Store assignments as JSON
-    
-    # Relationship to SavedCalculation
+    assignments = Column(JSON)
+
     calculation = relationship("SavedCalculation", back_populates="categories")
 
 
@@ -59,5 +58,5 @@ class UserSession(Base):
 
     token_hash = Column(String(64), primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
     expires_at = Column(DateTime, nullable=False, index=True)
