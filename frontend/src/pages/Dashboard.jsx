@@ -8,6 +8,7 @@ import TrendChart from "../components/dash/TrendChart";
 import { api } from "../lib/api";
 import { parseDate, shortDate, savedGrade } from "../lib/format";
 import PenRing from "../components/ui/PenRing";
+import { hint, remember } from "../lib/hints";
 import { gpaToLetter, percentageToLetter } from "../lib/grades";
 import { useAuth } from "../state/auth";
 import { useGPA } from "../state/gpa";
@@ -153,6 +154,12 @@ export default function Dashboard() {
     };
   }, [forget]);
 
+  // skeletons sized from last visit: same number of rows, and the chart's box if there was one
+  const [expect] = useState(() => hint("savedCount", 3));
+  useEffect(() => {
+    if (list) remember("savedCount", list.length);
+  }, [list]);
+
   const data = useMemo(() => {
     if (!list) return null;
     const sorted = [...list].sort((a, b) => (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0) || b.id - a.id);
@@ -198,6 +205,12 @@ export default function Dashboard() {
             </Link>
           </div>
           <table className="ledger dash-table">
+            {/* fixed columns, so the skeleton and the real names lay out the same */}
+            <colgroup>
+              <col />
+              <col className="dash-col-date" />
+              <col className="dash-col-grade" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Class</th>
@@ -211,7 +224,7 @@ export default function Dashboard() {
             </thead>
             <tbody>
               {!data &&
-                [0, 1, 2].map((i) => (
+                Array.from({ length: Math.min(Math.max(expect, 1), 6) }, (_, i) => i).map((i) => (
                   <tr key={i} aria-hidden>
                     <td>
                       <span className="skeleton dash-skel-name" />
@@ -249,6 +262,19 @@ export default function Dashboard() {
                 </tr>
               )}
             </tbody>
+            {!data && expect > 0 && (
+              <tfoot aria-hidden>
+                <tr>
+                  <th scope="row">
+                    <span className="skeleton dash-skel-date" />
+                  </th>
+                  <td className="dash-col-date" />
+                  <td className="num dash-avg">
+                    <span className="skeleton dash-skel-avg" />
+                  </td>
+                </tr>
+              </tfoot>
+            )}
             {data && data.avg != null && (
               <tfoot>
                 <tr>
@@ -273,6 +299,11 @@ export default function Dashboard() {
             </div>
             {data && data.trend.length >= 2 ? (
               <TrendChart points={data.trend} />
+            ) : !data && expect >= 2 ? (
+              <div className="trend" aria-hidden>
+                <span className="skeleton trend-skel" />
+                <div className="trend-readout" />
+              </div>
             ) : (
               <p className="muted dash-empty-text">
                 {data ? "Save a couple of classes and the line shows up here." : "\u00a0"}

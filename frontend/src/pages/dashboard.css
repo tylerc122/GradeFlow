@@ -48,6 +48,13 @@
 }
 
 /* classes ledger */
+.dash-table {
+  table-layout: fixed;
+}
+
+.dash-col-grade {
+  width: 8.5rem;
+}
 .dash-table tbody th {
   font-weight: 550;
 }
@@ -58,7 +65,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 34ch;
+  max-width: 100%;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -270,7 +277,24 @@
 }
 
 @media (max-width: 480px) {
-  .dash-col-date {
-    display: none;
+  col.dash-col-date {
+    width: 4.25rem;
   }
+  .dash-col-grade {
+    width: 7.25rem;
+  }
+}
+
+.dash-skel-avg {
+  display: inline-block;
+  width: 6rem;
+  height: 22px;
+  vertical-align: middle;
+}
+
+/* the chart is an SVG with a 640x180 viewBox at full width; the skeleton takes the same box */
+.trend-skel {
+  display: block;
+  width: 100%;
+  aspect-ratio: 640 / 180;
 }
