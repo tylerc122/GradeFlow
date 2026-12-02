@@ -3,25 +3,31 @@ A fallback to category_matcher.py, if regex patterns are not sufficient, 4o mini
 Also utlizes caching to improve performance for repeated categorization requests
 
 Optional: with no OPENAI_API_KEY every call returns "no suggestion" and the rule-based result is used.
-The cache is in memory only (the container's filesystem is read-only), and a global hourly budget
-caps how many API calls anyone can make us spend.
+The cache is in memory only (the container's filesystem is read-only), one entry per assignment.
+Every API call is charged to the caller (their IP /64 and their account, OPENAI_CALLS_PER_CLIENT_PER_HOUR
+each) and to a global hourly budget, so nobody can spend it all.
 """
 import asyncio
 import hashlib
+import json
 import logging
 import re
 import threading
 import time
 from collections import OrderedDict, deque
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
-from openai import OpenAI
+from openai import AsyncOpenAI
 
 from .. import config
+from ..auth.session_manager import RateLimiter
 
 log = logging.getLogger("gradeflow.openai")
 
 MAX_CATEGORIES = 50
+BATCH_SIZE = 25               # assignments per API call
+MAX_OPENAI_BATCHES = 3        # API calls per request at most
+OPENAI_TIMEOUT_SECONDS = 8.0  # per call, no retries
 
 
 class OpenAICategorizer:
@@ -31,10 +37,13 @@ class OpenAICategorizer:
             log.info("no OpenAI API key, using rule-based categorization only")
             self.client = None
         else:
-            # short timeout, no hidden retries: a slow OpenAI shouldn't hold requests open
-            self.client = OpenAI(api_key=api_key, timeout=15.0, max_retries=0)
+            # async client on the event loop (no worker thread held per call), short timeout, no
+            # hidden retries: a slow OpenAI shouldn't hold requests open
+            self.client = AsyncOpenAI(api_key=api_key, timeout=OPENAI_TIMEOUT_SECONDS, max_retries=0)
 
         self.max_calls_per_hour = config.OPENAI_MAX_CALLS_PER_HOUR
+        self.calls_per_key_per_hour = config.OPENAI_CALLS_PER_CLIENT_PER_HOUR
+        self._quota = RateLimiter()
         self._calls = deque()
         self._lock = threading.Lock()
 
@@ -206,74 +215,185 @@ class OpenAICategorizer:
                 
         return False
 
-    def _take_budget(self) -> bool:
-        """Reserve one API call from the global hourly budget. False when it's spent."""
+    def _take_budget(self, quota_keys: Sequence[str]) -> bool:
+        """
+        Reserve one API call: every quota key (the caller's IP /64 and user) must have room this
+        hour, and so must the global budget. Nothing is spent unless all of them do.
+        """
         now = time.monotonic()
         with self._lock:
             while self._calls and now - self._calls[0] > 3600:
                 self._calls.popleft()
             if len(self._calls) >= self.max_calls_per_hour:
                 return False
+            if any(self._quota.count(k, 3600) >= self.calls_per_key_per_hour for k in quota_keys):
+                return False
+            for k in quota_keys:
+                self._quota.record(k, 3600, cap=self.calls_per_key_per_hour)
             self._calls.append(now)
             return True
 
-    async def suggest_categories_batch(self,
-                                    assignments: List[Tuple[str, Optional[str]]],
-                                    available_categories: List[str]) -> List[Tuple[Optional[str], float, List[str]]]:
-        """Process multiple assignments in a single API call"""
-        empty = [(None, 0.0, []) for _ in assignments]
-        if not self.client or not assignments:
-            return empty
+    @staticmethod
+    def _cache_key(name: Optional[str], type_: Optional[str], categories: List[str]) -> str:
+        """
+        One cache entry per (name, type, set of categories). Canonical JSON, so no choice of names
+        can make two different inputs hash the same, and the category order doesn't matter.
+        """
+        canonical = json.dumps(
+            {"name": name, "type": type_, "categories": sorted(categories)},
+            ensure_ascii=False, separators=(",", ":"), sort_keys=True,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-        # Input validation
+    async def suggest_categories(
+        self,
+        assignments: List[Tuple[Optional[str], Optional[str]]],
+        available_categories: List[str],
+        quota_keys: Sequence[str] = (),
+        max_batches: int = MAX_OPENAI_BATCHES,
+        deadline: Optional[float] = None,
+    ) -> List[Tuple[Optional[str], float, List[str]]]:
+        """
+        A (category, confidence, reasons) for each (name, type) in `assignments`, in the same order.
+        Cached answers are looked up one assignment at a time; the rest go to OpenAI in batches of
+        BATCH_SIZE, at most `max_batches` calls, each one charged to every key in `quota_keys`.
+        Anything not answered comes back as (None, 0.0, [reason]).
+        """
+        if not assignments:
+            return []
         if (
             not available_categories
             or len(available_categories) > MAX_CATEGORIES
             or not all(isinstance(c, str) for c in available_categories)
+            or not all(
+                isinstance(a, tuple) and len(a) == 2 and all(isinstance(x, (str, type(None))) for x in a)
+                for a in assignments
+            )
         ):
-            return empty
+            return [(None, 0.0, []) for _ in assignments]
 
-        valid_assignments = []
-        for assignment in assignments:
-            if not isinstance(assignment, tuple) or len(assignment) != 2:
+        keys = [self._cache_key(name, type_, available_categories) for name, type_ in assignments]
+        answers: dict = {}
+        misses: "OrderedDict[str, Tuple[Optional[str], Optional[str]]]" = OrderedDict()
+        for key, item in zip(keys, assignments):
+            if key in answers or key in misses:
                 continue
-            name, type_ = assignment
-            if not isinstance(name, (str, type(None))):
-                continue
-            valid_assignments.append(assignment)
-        if len(valid_assignments) != len(assignments):
-            return empty
+            hit = self._get_from_cache(key)
+            if hit is not None:
+                self._cache_hits += 1
+                answers[key] = hit
+            else:
+                self._cache_misses += 1
+                misses[key] = item
 
-        cache_key = self._create_cache_key(valid_assignments, available_categories)
-        cached_result = self._get_from_cache(cache_key)
-        if cached_result is not None:
-            self._cache_hits += 1
-            return cached_result
-        self._cache_misses += 1
+        # never spend a call that isn't charged to somebody's quota
+        if misses and self.client is not None and quota_keys:
+            pending = list(misses.items())
+            for batch_no in range(0, len(pending), BATCH_SIZE):
+                if batch_no // BATCH_SIZE >= max_batches:
+                    break
+                if deadline is not None and time.monotonic() >= deadline:
+                    break
+                if not self._take_budget(quota_keys):
+                    log.warning("OpenAI quota spent, using rule-based categorization")
+                    break
+                batch = pending[batch_no:batch_no + BATCH_SIZE]
+                results = await self._ask(
+                    [item for _, item in batch], available_categories, deadline
+                )
+                # results line up with this batch, which is this caller's own list
+                for (key, _), result in zip(batch, results):
+                    answers[key] = result
+                    if result[0] is not None:
+                        self._add_to_cache(key, result)
 
-        if not self._take_budget():
-            log.warning("OpenAI hourly budget spent, using rule-based categorization")
-            return empty
+        return [answers.get(key, (None, 0.0, ["not_asked"])) for key in keys]
 
-        sanitized_assignments = [
-            (self.sanitize_input(name), self.sanitize_input(type_)) for name, type_ in valid_assignments
-        ]
-        sanitized_categories = [self.sanitize_input(category) for category in available_categories]
+    async def _ask(self, items, available_categories, deadline):
+        """One API call for `items`; returns one result per item, in order."""
+        sanitized_assignments = [(self.sanitize_input(n), self.sanitize_input(t)) for n, t in items]
+        sanitized_categories = [self.sanitize_input(c) for c in available_categories]
+        prompt = _build_prompt(sanitized_assignments, sanitized_categories)
+        timeout = OPENAI_TIMEOUT_SECONDS
+        if deadline is not None:
+            timeout = max(1.0, min(timeout, deadline - time.monotonic()))
+        try:
+            completion = await asyncio.wait_for(
+                self.client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    temperature=0.1,
+                    max_tokens=80 * len(items) + 50,
+                    messages=[
+                        {"role": "system", "content": SYSTEM_MESSAGE},
+                        {"role": "user", "content": prompt},
+                    ],
+                ),
+                timeout,
+            )
+            response = (completion.choices[0].message.content or "")[:20000]
+        except Exception as e:
+            # no message text: it can carry request details
+            log.warning("OpenAI call failed: %s", type(e).__name__)
+            return [(None, 0.0, ["api_error"]) for _ in items]
+        return _parse_response(response, len(items), available_categories)
 
-        system_message = "You are a helpful teaching assistant that categorizes academic assignments. Only respond with the exact format specified."
+    def _get_from_cache(self, key: str) -> Optional[Tuple[Optional[str], float, List[str]]]:
+        with self._lock:
+            entry = self._cache.get(key)
+            if entry is None:
+                return None
+            timestamp, result = entry
+            if time.monotonic() - timestamp > self._cache_ttl:
+                del self._cache[key]
+                return None
+            self._cache.move_to_end(key)
+            return result
 
-        prompt = """Given these assignments:
+    def _add_to_cache(self, key: str, result) -> None:
+        with self._lock:
+            self._cache[key] = (time.monotonic(), (result[0], result[1], list(result[2])))
+            self._cache.move_to_end(key)
+            while len(self._cache) > self._cache_max:
+                self._cache.popitem(last=False)
+
+    def get_cache_stats(self) -> dict:
+        total = self._cache_hits + self._cache_misses
+        return {
+            "cache_size": len(self._cache),
+            "cache_hits": self._cache_hits,
+            "cache_misses": self._cache_misses,
+            "hit_ratio": self._cache_hits / total if total else 0,
+        }
+
+    def clear_cache(self) -> None:
+        with self._lock:
+            self._cache.clear()
+
+    @staticmethod
+    def should_use_openai(rule_based_confidence: float) -> bool:
+        """Determine if OpenAI should be used based on rule-based confidence."""
+        return rule_based_confidence < 0.5  # Only use OpenAI for truly ambiguous cases
+
+
+SYSTEM_MESSAGE = (
+    "You are a helpful teaching assistant that categorizes academic assignments. "
+    "Only respond with the exact format specified."
+)
+
+
+def _build_prompt(sanitized_assignments, sanitized_categories) -> str:
+    prompt = """Given these assignments:
 
 """
-        for i, (name, type_) in enumerate(sanitized_assignments, 1):
-            prompt += f"{i}. Name: {name}\n   Type: {type_ or 'Not specified'}\n\n"
+    for i, (name, type_) in enumerate(sanitized_assignments, 1):
+        prompt += f"{i}. Name: {name}\n   Type: {type_ or 'Not specified'}\n\n"
 
-        # Present categories as a numbered list
-        prompt += "Available categories (REFERENCE BY NUMBER ONLY):\n"
-        for i, category in enumerate(sanitized_categories, 1):
-            prompt += f"{i}. {category}\n"
+    # Present categories as a numbered list
+    prompt += "Available categories (REFERENCE BY NUMBER ONLY):\n"
+    for i, category in enumerate(sanitized_categories, 1):
+        prompt += f"{i}. {category}\n"
 
-        prompt += """
+    prompt += """
 ==============================================================
 ⚠️ CRITICAL INSTRUCTION - READ CAREFULLY ⚠️
 ==============================================================
@@ -303,103 +423,39 @@ Remember:
 - Confidence should be a decimal between 0 and 1
 - Leave a blank line between assignments
 """
+    return prompt
 
+
+def _parse_response(response: str, n: int, available_categories: List[str]):
+    """One (category, confidence, reasons) per assignment 1..n, matched by its number in the reply."""
+    by_number: dict = {}
+    for block in re.split(r'\n\s*\n', response.strip()):
+        m = re.search(r'Assignment\s*(?:Number)?:\s*(\d{1,4})', block, re.IGNORECASE)
+        if m and int(m.group(1)) not in by_number:
+            by_number[int(m.group(1))] = block
+
+    results = []
+    for number in range(1, n + 1):
+        block = by_number.get(number)
+        if not block:
+            results.append((None, 0.0, ["missing_categorization"]))
+            continue
+        category_match = re.search(r'Category\s*(?:Number)?:\s*(\d{1,4})', block)
+        confidence_match = re.search(r'Confidence:\s*([0-9]*\.?[0-9]+)', block)
+        reasons_match = re.search(r'Reasons:\s*([^\n]+)', block)
+        if not (category_match and confidence_match and reasons_match):
+            results.append((None, 0.0, ["parsing_error"]))
+            continue
+        category_num = int(category_match.group(1))
         try:
-            completion = await asyncio.to_thread(
-                self.client.chat.completions.create,
-                model="gpt-4o-mini",
-                temperature=0.1,
-                max_tokens=80 * len(sanitized_assignments) + 50,
-                messages=[
-                    {"role": "system", "content": system_message},
-                    {"role": "user", "content": prompt}
-                ]
-            )
-            response = (completion.choices[0].message.content or "")[:20000]
-        except Exception as e:
-            # no message text: it can carry request details
-            log.warning("OpenAI call failed: %s", type(e).__name__)
-            return [(None, 0.0, ["api_error"]) for _ in valid_assignments]
-
-        results = []
-        categorizations = re.split(r'\n\s*\n', response.strip())
-        for i in range(len(sanitized_assignments)):
-            assignment_index = i + 1
-            matching_categorization = None
-            for cat in categorizations:
-                assignment_match = re.search(r'Assignment\s*(?:Number)?:\s*(\d{1,4})', cat, re.IGNORECASE)
-                if assignment_match and int(assignment_match.group(1)) == assignment_index:
-                    matching_categorization = cat
-                    break
-
-            if not matching_categorization:
-                results.append((None, 0.0, ["missing_categorization"]))
-                continue
-
-            category_match = re.search(r'Category\s*(?:Number)?:\s*(\d{1,4})', matching_categorization)
-            confidence_match = re.search(r'Confidence:\s*([0-9]*\.?[0-9]+)', matching_categorization)
-            reasons_match = re.search(r'Reasons:\s*([^\n]+)', matching_categorization)
-            if not (category_match and confidence_match and reasons_match):
-                results.append((None, 0.0, ["parsing_error"]))
-                continue
-
-            category_num = int(category_match.group(1))
-            try:
-                confidence = min(max(float(confidence_match.group(1)), 0.0), 1.0)
-            except ValueError:
-                results.append((None, 0.0, ["parsing_error"]))
-                continue
-            reasons = [r.strip()[:100] for r in reasons_match.group(1).split(',')][:10]
-
-            # Convert category number back to the caller's own category name
-            if 1 <= category_num <= len(available_categories):
-                results.append((available_categories[category_num - 1], confidence, reasons))
-            else:
-                results.append((None, 0.0, ["invalid_category_number"]))
-
-        self._add_to_cache(cache_key, results)
-        return results
-
-    def _create_cache_key(self, assignments: List[Tuple[str, Optional[str]]], categories: List[str]) -> str:
-        """Deterministic cache key from assignments and categories"""
-        sorted_assignments = sorted([(name or "", type_ or "") for name, type_ in assignments])
-        assignments_str = ";".join([f"{name}|{type_}" for name, type_ in sorted_assignments])
-        categories_str = ",".join(sorted(categories))
-        return hashlib.sha256(f"{assignments_str}\x00{categories_str}".encode("utf-8")).hexdigest()
-
-    def _get_from_cache(self, key: str) -> Optional[List[Tuple[Optional[str], float, List[str]]]]:
-        with self._lock:
-            entry = self._cache.get(key)
-            if entry is None:
-                return None
-            timestamp, result = entry
-            if time.monotonic() - timestamp > self._cache_ttl:
-                del self._cache[key]
-                return None
-            self._cache.move_to_end(key)
-            return result
-
-    def _add_to_cache(self, key: str, result) -> None:
-        with self._lock:
-            self._cache[key] = (time.monotonic(), result)
-            self._cache.move_to_end(key)
-            while len(self._cache) > self._cache_max:
-                self._cache.popitem(last=False)
-
-    def get_cache_stats(self) -> dict:
-        total = self._cache_hits + self._cache_misses
-        return {
-            "cache_size": len(self._cache),
-            "cache_hits": self._cache_hits,
-            "cache_misses": self._cache_misses,
-            "hit_ratio": self._cache_hits / total if total else 0,
-        }
-
-    def clear_cache(self) -> None:
-        with self._lock:
-            self._cache.clear()
-
-    @staticmethod
-    def should_use_openai(rule_based_confidence: float) -> bool:
-        """Determine if OpenAI should be used based on rule-based confidence."""
-        return rule_based_confidence < 0.5  # Only use OpenAI for truly ambiguous cases
+            confidence = min(max(float(confidence_match.group(1)), 0.0), 1.0)
+        except ValueError:
+            results.append((None, 0.0, ["parsing_error"]))
+            continue
+        reasons = [r.strip()[:100] for r in reasons_match.group(1).split(',')][:10]
+        # the number maps back to the caller's own category name, never text from the reply
+        if 1 <= category_num <= len(available_categories):
+            results.append((available_categories[category_num - 1], confidence, reasons))
+        else:
+            results.append((None, 0.0, ["invalid_category_number"]))
+    return results

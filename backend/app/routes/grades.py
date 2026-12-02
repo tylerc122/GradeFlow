@@ -17,12 +17,14 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Requ
 from fastapi.responses import JSONResponse
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session, load_only
+from starlette.concurrency import run_in_threadpool
 
 from .. import config
-from ..auth.session_manager import session_manager
+from ..auth.session_manager import client_ip, session_manager
 from ..database.database import get_db
 from ..database.models import Category, SavedCalculation, User
 from ..services.grade_parser import ParserBusy, parse_blackboard_grades
+from ..services.shared_services import openai_categorizer
 from ..services.saved_shapes import (
     MAX_NAME_LEN,
     build_summary,
@@ -177,7 +179,8 @@ def _count(s: dict) -> int:
 async def calculate_grades_raw(
     request: Request,
     raw_data: str = Body(..., media_type="text/plain"),
-    x_grade_categories: Optional[str] = Header(None)
+    x_grade_categories: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
 ):
     session_manager.rate_limiter.limit_request(
         request, max_requests=config.RATE_LIMIT_CALCULATE, period=60, bucket="calculate"
@@ -198,8 +201,16 @@ async def calculate_grades_raw(
         ):
             available_categories = parsed or None
 
+    # OpenAI is only for signed-in users, charged to their IP /64 and their account. Anyone else
+    # (and everyone while there's no API key) gets the rule-based categories
+    quota_keys = None
+    if available_categories and openai_categorizer.client is not None:
+        user_id = await run_in_threadpool(session_manager.get_user_id, request, db)
+        if user_id:
+            quota_keys = [f"openai-ip:{client_ip(request)}", f"openai-user:{user_id}"]
+
     try:
-        assignments = await parse_blackboard_grades(raw_data, available_categories)
+        assignments = await parse_blackboard_grades(raw_data, available_categories, quota_keys)
     except ParserBusy:
         raise HTTPException(
             status_code=503,

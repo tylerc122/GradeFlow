@@ -124,6 +124,8 @@ RATE_LIMIT_REGISTER = _int("RATE_LIMIT_REGISTER", 20)        # per hour per IP
 RATE_LIMIT_CALCULATE = _int("RATE_LIMIT_CALCULATE", 30)      # per minute per IP
 OPENAI_API_KEY = _secret("OPENAI_API_KEY")
 OPENAI_MAX_CALLS_PER_HOUR = _int("OPENAI_MAX_CALLS_PER_HOUR", 300)  # global spend guard
+# per IP /64 and per account, each. Only signed-in users ever reach OpenAI
+OPENAI_CALLS_PER_CLIENT_PER_HOUR = _int("OPENAI_CALLS_PER_CLIENT_PER_HOUR", 10)
 
 # Input caps
 MAX_BODY_BYTES = _int("MAX_BODY_BYTES", 1024 * 1024)         # 1 MiB for any request body
