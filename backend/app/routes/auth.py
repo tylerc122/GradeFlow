@@ -1,9 +1,8 @@
 """
-Controls authentication routes.
+Auth routes: email/password accounts, Google sign-in, sessions.
 """
 import logging
 import time
-from typing import Optional
 from urllib.parse import parse_qs, quote
 
 from authlib.integrations.starlette_client import OAuth
@@ -18,6 +17,7 @@ from ..auth.session_manager import session_manager, client_ip, BCRYPT_MAX_BYTES
 from ..database.database import get_db
 from ..database.models import User
 from ..utils.timezone_utils import clean_timezone
+from .users import profile_payload, user_or_404
 
 log = logging.getLogger("gradeflow.auth")
 
@@ -46,7 +46,7 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-def find_user_by_email(db: Session, email: str) -> Optional[User]:
+def find_user_by_email(db: Session, email: str) -> User | None:
     return db.query(User).filter(func.lower(User.email) == normalize_email(email)).first()
 
 
@@ -54,12 +54,13 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str
     name: str
-    timezone: Optional[str] = "UTC"  # Accept timezone during registration
+    timezone: str | None = "UTC"
+
 
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
-    timezone: Optional[str] = None  # Accept timezone during login
+    timezone: str | None = None
 
 
 def _user_payload(user: User) -> dict:
@@ -175,19 +176,10 @@ def get_current_user(
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+    return profile_payload(user_or_404(db, user_id))
 
-    return {
-        "id": user.id,
-        "email": user.email,
-        "name": user.name,
-        "profile_picture": user.profile_picture,
-        "timezone": user.timezone
-    }
 
-async def _start_google(request: Request, timezone: Optional[str]):
+async def _start_google(request: Request, timezone: str | None):
     if not GOOGLE_ENABLED:
         raise HTTPException(status_code=503, detail="Google sign-in isn't available right now")
     session_manager.rate_limiter.limit_request(request, max_requests=30, period=60, bucket="oauth")
@@ -229,8 +221,8 @@ def _frontend_redirect(path: str) -> RedirectResponse:
     # FRONTEND_URL comes from config only, path is a validated local path
     return RedirectResponse(url=f"{config.FRONTEND_URL}{path}", status_code=302)
 
-def link_google_user(db: Session, google_id: str, email: str, name: Optional[str],
-                     picture: Optional[str], timezone: str) -> Optional[User]:
+def link_google_user(db: Session, google_id: str, email: str, name: str | None,
+                     picture: str | None, timezone: str) -> User | None:
     """
     The user a verified Google sign-in belongs to, creating or linking as needed (and committing).
     None means refuse the sign-in: the email's account is already linked to a different Google account.
@@ -306,7 +298,7 @@ async def google_callback(
     # switch the browser to another account, so keep the current session and refuse
     current_id = session_manager.get_user_id(request, db)
     if current_id is not None:
-        current = db.query(User).filter(User.id == current_id).first()
+        current = db.get(User, current_id)
         if current is None or current.google_id != google_id:
             log.info("google oauth: browser already signed in as another user, keeping that session")
             return _frontend_redirect(config.FRONTEND_ERROR_PATH)
