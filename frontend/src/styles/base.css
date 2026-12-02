@@ -189,14 +189,17 @@ button {
   flex-direction: column;
 }
 
+/* main always fills the first screen, so the footer starts below the fold and never rides up
+   and down while a lazy page, its data, or a filtered list changes the height above it */
 .app-main {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: calc(100dvh - var(--nav-h));
 }
 
 .page-fallback {
-  min-height: 60vh;
+  flex: 1;
 }
 
 /* ---------- Page transitions (View Transitions API, via the router's viewTransition) ---------- */
