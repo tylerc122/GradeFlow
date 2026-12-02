@@ -97,7 +97,7 @@ export default function GPA() {
   const g = useGPA();
   const { user, verify, loading: authLoading } = useAuth();
   // Until we know whose GPA this is, hold the rows it will most likely have (same count as last time).
-  const pending = g.loading || (authLoading && wasSignedIn());
+  const pending = !g.ready && (!authLoading || wasSignedIn());
   const toast = useToast();
   const nav = useNavigate();
   const listRef = useRef(null);

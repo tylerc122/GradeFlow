@@ -37,7 +37,7 @@ export default function NotFound() {
   return (
     <div className="page container nf">
       <div className="nf-grade" aria-hidden>
-        <AnimatedNumber value={score} decimals={0} className="nf-num" />
+        <AnimatedNumber value={score} decimals={0} pad={3} className="nf-num" />
         <svg className="nf-ring" viewBox="0 0 100 64" preserveAspectRatio="none" focusable="false">
           <motion.path d="M62 6 C 30 1, 4 13, 4 33 C 4 53, 33 61, 62 58 C 88 55, 98 41, 95 24 C 92 9, 70 2, 38 9" {...draw(0)} />
         </svg>

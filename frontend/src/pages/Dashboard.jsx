@@ -46,8 +46,21 @@ function GpaBlock() {
           {s ? "Edit" : "Set up"}
         </Link>
       </div>
-      {g.loading ? (
-        <span className="skeleton dash-gpa-skel" />
+      {g.loading || !g.ready ? (
+        <div aria-hidden>
+          {["Overall", "Major"].map((k) => (
+            <div key={k} className="dash-gpa-row">
+              <span className="muted">{k}</span>
+              <span className="dash-gpa-val">
+                <span className="skeleton dash-skel-gpa" />
+              </span>
+              <span />
+            </div>
+          ))}
+          <p className="hint">
+            <span className="skeleton dash-skel-date" />
+          </p>
+        </div>
       ) : s ? (
         <>
           {row("overall", "Overall")}

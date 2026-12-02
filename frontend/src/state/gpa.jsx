@@ -55,6 +55,8 @@ export function GPAProvider({ children }) {
   const [conflict, setConflict] = useState(null); // { draft: courses } while asking
   const [hidden, setHidden] = useState(() => readJSON(localStorage, KEYS.gpaHidden, { overall: false, major: false }));
   const loadedFor = useRef(null);
+  // whose saved GPA is on screen; until it matches the signed-in user the page shows its skeleton
+  const [shownFor, setShownFor] = useState(null);
 
   useEffect(() => {
     localStorage.setItem(KEYS.gpaHidden, JSON.stringify(hidden));
@@ -111,9 +113,13 @@ export function GPAProvider({ children }) {
         setCourses(latestCourses);
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setShownFor(user.id);
+      });
   }, [user, authLoading, fetchSaved]);
 
+  const ready = !authLoading && (!user || shownFor === user.id);
   const overall = useMemo(() => gpaOf(courses), [courses]);
   const major = useMemo(() => gpaOf(courses, true), [courses]);
   const dirty = useMemo(() => !sameCourses(courses, saved?.courses || []), [courses, saved]);
@@ -175,6 +181,7 @@ export function GPAProvider({ children }) {
       setCourses,
       saved,
       loading,
+      ready,
       saving,
       dirty,
       overall,
@@ -187,7 +194,7 @@ export function GPAProvider({ children }) {
       stashForLogin,
       ...actions,
     }),
-    [courses, saved, loading, saving, dirty, overall, major, hidden, conflict, save, discard, resolveConflict, stashForLogin, actions]
+    [courses, saved, loading, ready, saving, dirty, overall, major, hidden, conflict, save, discard, resolveConflict, stashForLogin, actions]
   );
 
   return <GPAContext.Provider value={value}>{children}</GPAContext.Provider>;

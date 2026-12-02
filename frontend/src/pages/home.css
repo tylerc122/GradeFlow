@@ -353,3 +353,7 @@
   }
 }
 .sheet-grade-letter { margin-right: 6px; }
+
+.sheet-need-a .roll {
+  line-height: 1;
+}

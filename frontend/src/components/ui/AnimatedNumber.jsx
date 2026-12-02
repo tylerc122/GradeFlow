@@ -22,10 +22,11 @@ function Digit({ d }) {
   );
 }
 
-export default function AnimatedNumber({ value, decimals = 1, suffix = "", fallback = "–", className }) {
+export default function AnimatedNumber({ value, decimals = 1, suffix = "", fallback = "–", className, pad = 0 }) {
   const cls = className ? `tnum roll ${className}` : "tnum roll";
   if (value == null || !Number.isFinite(value)) return <span className={cls}>{fallback}</span>;
-  const text = value.toFixed(decimals);
+  // pad: a fixed digit count, so a number that rolls from 0 up to 404 has its width from the start
+  const text = value.toFixed(decimals).padStart(pad, "0");
   const chars = [...text];
   return (
     <span className={cls}>

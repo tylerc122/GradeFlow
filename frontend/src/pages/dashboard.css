@@ -122,6 +122,23 @@
   height: 14px;
 }
 
+/* skeleton rows get the same 46px a row with a padded link has */
+.dash-table tbody tr[aria-hidden] td {
+  height: 46px;
+}
+
+.dash-skel-gpa {
+  display: inline-block;
+  width: 4.5rem;
+  height: 22px;
+}
+
+.dash-block .hint .dash-skel-date {
+  display: inline-block;
+  width: 12rem;
+  height: 12px;
+}
+
 .dash-skel-name {
   width: 60%;
 }
@@ -201,10 +218,6 @@
   letter-spacing: 0.08em;
 }
 
-.dash-gpa-skel {
-  display: block;
-  height: 97px;
-}
 
 .dash-block .hint {
   margin-top: var(--sp-2);
@@ -297,4 +310,9 @@
   display: block;
   width: 100%;
   aspect-ratio: 640 / 180;
+}
+
+.dash-block .hint .dash-skel-date {
+  display: block;
+  height: 18px;
 }

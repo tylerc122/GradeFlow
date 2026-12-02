@@ -233,3 +233,15 @@
 .course-skel .skeleton:nth-child(1) {
   width: 55%;
 }
+
+/* on phones a course is two lines (name/credits/grade, then major/actions): 92px measured */
+@media (max-width: 600px) {
+  .course-skel {
+    min-height: 92px;
+    align-content: start;
+  }
+  .course-skel .skeleton:nth-child(4) {
+    grid-column: 1 / 2;
+    width: 4rem;
+  }
+}
