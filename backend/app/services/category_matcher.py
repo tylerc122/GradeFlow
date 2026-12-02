@@ -2,7 +2,7 @@
 Attempts to categorize assignments based on regex patterns.
 """
 from dataclasses import dataclass
-from typing import List, Dict, Optional, Set
+from typing import List, Dict, Optional
 import re
 
 @dataclass
@@ -305,7 +305,6 @@ class CategoryMatcher:
         }
 
         # Regular expressions for patterns
-        self.number_pattern = re.compile(r'[0-9]+')
         self.separator_pattern = re.compile(r'[-_\s]+')
         self.date_pattern = re.compile(r'\b\d{1,2}/\d{1,2}\b')
         self.week_pattern = re.compile(r'(?i)week\s*\d+')
@@ -419,7 +418,6 @@ class CategoryMatcher:
         if pattern.compound_patterns:
             for p in pattern.compound_patterns:
                 if re.search(p, normalized_text):
-                    old_confidence = confidence
                     confidence = max(confidence + 0.5, 0.8)
                     reasons.append(f"compound_pattern_match:{p}")
                     break
@@ -443,7 +441,6 @@ class CategoryMatcher:
         if pattern.negative_patterns:
             for p in pattern.negative_patterns:
                 if re.search(p, normalized_text):
-                    old_confidence = confidence
                     confidence = max(0, confidence - 0.4)
                     reasons.append(f"negative_pattern_match:{p}")
         

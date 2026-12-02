@@ -50,8 +50,6 @@ class OpenAICategorizer:
         self._cache: "OrderedDict[str, tuple[float, list]]" = OrderedDict()
         self._cache_ttl = 24 * 3600
         self._cache_max = 1000
-        self._cache_hits = 0
-        self._cache_misses = 0
 
     def sanitize_input(self, text: Optional[str]) -> str:
         """
@@ -198,23 +196,6 @@ class OpenAICategorizer:
         
         return sanitized
 
-    def is_safe_category(self, category: str, available_categories: List[str]) -> bool:
-        """
-        Validate that a category is legitimate and safe to use.
-        """
-        # Case-insensitive check for exact match
-        for valid_category in available_categories:
-            if category.lower() == valid_category.lower():
-                return True
-                
-        # Check similarity for possible typo/variant
-        for valid_category in available_categories:
-            # Simple similarity check - 80% character overlap
-            if len(set(category.lower()) & set(valid_category.lower())) / len(set(valid_category.lower())) > 0.8:
-                return True
-                
-        return False
-
     def _take_budget(self, quota_keys: Sequence[str]) -> bool:
         """
         Reserve one API call: every quota key (the caller's IP /64 and user) must have room this
@@ -280,10 +261,8 @@ class OpenAICategorizer:
                 continue
             hit = self._get_from_cache(key)
             if hit is not None:
-                self._cache_hits += 1
                 answers[key] = hit
             else:
-                self._cache_misses += 1
                 misses[key] = item
 
         # never spend a call that isn't charged to somebody's quota
@@ -356,23 +335,9 @@ class OpenAICategorizer:
             while len(self._cache) > self._cache_max:
                 self._cache.popitem(last=False)
 
-    def get_cache_stats(self) -> dict:
-        total = self._cache_hits + self._cache_misses
-        return {
-            "cache_size": len(self._cache),
-            "cache_hits": self._cache_hits,
-            "cache_misses": self._cache_misses,
-            "hit_ratio": self._cache_hits / total if total else 0,
-        }
-
     def clear_cache(self) -> None:
         with self._lock:
             self._cache.clear()
-
-    @staticmethod
-    def should_use_openai(rule_based_confidence: float) -> bool:
-        """Determine if OpenAI should be used based on rule-based confidence."""
-        return rule_based_confidence < 0.5  # Only use OpenAI for truly ambiguous cases
 
 
 SYSTEM_MESSAGE = (
