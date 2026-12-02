@@ -194,7 +194,16 @@ async function handle(url, init) {
   const r = need();
   if (r) return r;
 
-  if (path === "/api/grades/saved") return json(db.calcs);
+  // list rows are light, like the real API: no raw_data or assignments
+  const light = (c) => ({
+    id: c.id,
+    name: c.name,
+    created_at: c.created_at,
+    results: { ...c.results, manual_grades: undefined, has_letter_grades: !!c.results?.manual_grades?.[0]?.isLetter },
+    assignment_count: (c.categories || []).reduce((n, k) => n + (k.assignments || []).filter((a) => !a.isHypothetical).length, 0),
+    category_count: (c.categories || []).length,
+  });
+  if (path === "/api/grades/saved") return json(db.calcs.map(light));
   if (path === "/api/grades/save" && method === "POST") {
     const b = body();
     const calc = {
@@ -225,7 +234,7 @@ async function handle(url, init) {
       category_averages: {},
     });
   }
-  if (path === "/api/grades/dashboard/recent") return json(db.calcs.slice(0, Number(url.searchParams.get("limit") || 3)));
+  if (path === "/api/grades/dashboard/recent") return json(db.calcs.slice(0, Number(url.searchParams.get("limit") || 3)).map(light));
   if (path === "/api/grades/dashboard/trends")
     return json({
       overall_trend: [...db.calcs].reverse().map((c) => ({ date: c.created_at, grade: c.results.overall_grade })),

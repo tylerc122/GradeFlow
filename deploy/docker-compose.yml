@@ -101,6 +101,7 @@ services:
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-https://www.gradeflow.org/api/auth/google/callback}
       FRONTEND_URL: ${FRONTEND_URL:-https://www.gradeflow.org}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.gradeflow.org,https://gradeflow.org}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
       COOKIE_SECURE: "true"
     secrets:
       - api_db_password

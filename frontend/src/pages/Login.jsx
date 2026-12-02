@@ -27,7 +27,13 @@ export default function Login() {
       await login(email.trim(), password);
       nav(safeFrom(loc.state?.from), { replace: true });
     } catch (err) {
-      setError(err.status === 401 ? "That email and password don't match an account." : err.message);
+      setError(
+        err.data?.code === "google_only"
+          ? "This account signs in with Google. Use Continue with Google above."
+          : err.status === 401
+            ? "That email and password don't match an account."
+            : err.message
+      );
     } finally {
       setBusy(false);
     }

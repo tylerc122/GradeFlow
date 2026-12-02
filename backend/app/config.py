@@ -23,6 +23,13 @@ def _int(name: str, default: int) -> int:
     return int(raw)
 
 
+def _float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return float(raw)
+
+
 def _list(name: str, default: str) -> list[str]:
     raw = os.getenv(name, default)
     return [item.strip() for item in raw.split(",") if item.strip()]
@@ -76,7 +83,8 @@ if _db_password and not DATABASE_URL.startswith("sqlite"):
 
 # Every /api request has to carry this shared secret in X-GF-Proxy-Secret. Only the Vercel
 # middleware (and the dev Vite proxy) know it, so the tunnel hostname is useless on its own,
-# and only a request that carries it may name the visitor's IP in X-GF-Client-IP.
+# and only a request that carries it may name the visitor's IP (X-Real-IP, set by Vercel, or
+# X-GF-Client-IP from the dev proxy).
 PROXY_SECRET = _secret("GF_PROXY_SECRET")
 if not PROXY_SECRET and not _RELAXED:
     sys.exit("GF_PROXY_SECRET must be set outside development")
@@ -114,12 +122,22 @@ for _path in (FRONTEND_SUCCESS_PATH, FRONTEND_ERROR_PATH):
 # Rate limits (requests per window per client IP)
 RATE_LIMIT_GLOBAL = _int("RATE_LIMIT_GLOBAL", 300)          # per minute, every /api route
 RATE_LIMIT_LOGIN = _int("LOGIN_RATE_LIMIT_MAX", 20)          # per minute per IP
-RATE_LIMIT_LOGIN_FAILS_PER_EMAIL = _int("LOGIN_FAILS_PER_EMAIL", 10)  # per 15 min per account
+# failed logins, per 15 min. The hard lock is per (account, IP), so a stranger can't lock the
+# owner out; past the per-account threshold every attempt on that account is just slowed down.
+RATE_LIMIT_LOGIN_FAILS_PER_EMAIL_IP = _int("LOGIN_FAILS_PER_EMAIL_IP", 10)
+LOGIN_SLOWDOWN_AFTER_FAILS = _int("LOGIN_SLOWDOWN_AFTER_FAILS", 30)
+LOGIN_SLOWDOWN_SECONDS = _float("LOGIN_SLOWDOWN_SECONDS", 2.0)
 RATE_LIMIT_REGISTER = _int("RATE_LIMIT_REGISTER", 20)        # per hour per IP
 RATE_LIMIT_CALCULATE = _int("RATE_LIMIT_CALCULATE", 30)      # per minute per IP
 OPENAI_API_KEY = _secret("OPENAI_API_KEY")
+# a small, cheap model is plenty: each call just picks category numbers for up to 25 names.
+# Reasoning off keeps it fast and cheap (set it blank for a model that has no reasoning setting)
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
+OPENAI_REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "none").strip()
 OPENAI_MAX_CALLS_PER_HOUR = _int("OPENAI_MAX_CALLS_PER_HOUR", 300)  # global spend guard
+# per IP /64 and per account, each. Only signed-in users ever reach OpenAI
+OPENAI_CALLS_PER_CLIENT_PER_HOUR = _int("OPENAI_CALLS_PER_CLIENT_PER_HOUR", 10)
 
 # Input caps
 MAX_BODY_BYTES = _int("MAX_BODY_BYTES", 1024 * 1024)         # 1 MiB for any request body
-MAX_RAW_TEXT_CHARS = _int("MAX_RAW_TEXT_CHARS", 200_000)     # pasted Blackboard text
+MAX_RAW_TEXT_CHARS = _int("MAX_RAW_TEXT_CHARS", 50_000)      # pasted Blackboard text

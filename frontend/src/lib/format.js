@@ -34,5 +34,12 @@ export function relativeDate(s) {
   return shortDate(s);
 }
 
+/** Real (non-what-if) assignments. List rows carry the count, a full calculation has the assignments. */
 export const assignmentCount = (calc) =>
-  (calc?.categories || []).reduce((n, c) => n + (c.assignments || []).filter((a) => !a.isHypothetical).length, 0);
+  Number.isFinite(calc?.assignment_count)
+    ? calc.assignment_count
+    : (calc?.categories || []).reduce((n, c) => n + (c.assignments || []).filter((a) => !a.isHypothetical).length, 0);
+
+/** Category count, from a list row or a full calculation. */
+export const categoryCount = (calc) =>
+  Number.isFinite(calc?.category_count) ? calc.category_count : (calc?.categories || []).length;

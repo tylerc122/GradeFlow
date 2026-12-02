@@ -1,168 +1,163 @@
 """
-Controls grade routes.
+Grade routes: parsing a paste, saved grade calculations, the dashboard, and saved GPAs.
 
 Every saved-calculation query is scoped by user_id from the session, so one user can never
 read, change, or delete another's rows (they get a 404, same as a missing id).
+
+Lists and dashboard stats only read the small `summary` column; raw_data and assignments are
+only loaded when one calculation is opened.
 """
 import json
 import logging
 import math
-from datetime import datetime, timedelta
-from typing import Any, Optional
+from datetime import timedelta
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import desc
-from sqlalchemy.orm import Session
+from sqlalchemy import desc, func
+from sqlalchemy.orm import Session, load_only
+from starlette.concurrency import run_in_threadpool
 
 from .. import config
-from ..auth.session_manager import session_manager
-from ..database.database import get_db
+from ..auth.session_manager import client_ip, session_manager
+from ..database.database import get_db, writing
 from ..database.models import Category, SavedCalculation, User
-from ..services.grade_parser import parse_blackboard_grades
-from ..utils.timezone_utils import format_datetime_for_response
+from ..models.grade_models import Assignment
+from ..services.grade_parser import ParserBusy, parse_blackboard_grades
+from ..services.openai_integration import openai_categorizer
+from ..services.saved_shapes import (
+    MAX_NAME_LEN,
+    build_summary,
+    check_total_size,
+    clean_categories,
+    clean_courses,
+    clean_manual_grades,
+    clean_number,
+    clean_raw_data,
+    clean_results,
+    clean_str,
+    finite,
+    json_safe,
+    shown_grade,
+    summary_categories,
+    summary_category_grade,
+    summary_count,
+    summary_grade,
+    summary_of,
+    summary_results,
+)
+from ..utils.timezone_utils import format_datetime_for_response, utcnow
 
 log = logging.getLogger("gradeflow.grades")
 
 router = APIRouter()
 
-MAX_NAME_LEN = 200
-MAX_CATEGORIES = 100
-MAX_ASSIGNMENTS_PER_CATEGORY = 2000
 MAX_HEADER_CATEGORIES = 50
 MAX_CATEGORY_NAME_LEN = 100
+MAX_SAVED_CALCS = 200      # grade calculations per user
+MAX_SAVED_GPAS = 50        # GPA saves per user
+WRITE_LIMIT = 120          # saves/updates/deletes per user...
+WRITE_WINDOW = 600         # ...per 10 minutes
+GRADE, GPA = "grade", "gpa"
 
 
-def bad_request(detail: str):
-    raise HTTPException(status_code=400, detail=detail)
+def user_timezone(db: Session, user_id: int) -> str:
+    return db.query(User.timezone).filter(User.id == user_id).scalar() or "UTC"
 
 
-def get_user_timezone(db: Session, user_id: int) -> str:
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        return "UTC"
-    return user.timezone or "UTC"
+def limit_writes(user_id: int):
+    if session_manager.rate_limiter.hit(f"write:{user_id}", WRITE_LIMIT, WRITE_WINDOW):
+        raise HTTPException(
+            status_code=429,
+            detail="You're saving very fast, wait a few minutes and try again",
+            headers={"Retry-After": "60"},
+        )
 
 
-def _is_gpa(calc: SavedCalculation) -> bool:
-    return bool(calc.results) and isinstance(calc.results, dict) and calc.results.get("calculation_type") == "gpa"
+def check_room(db: Session, user_id: int, calc_type: str):
+    cap = MAX_SAVED_GPAS if calc_type == GPA else MAX_SAVED_CALCS
+    n = db.query(func.count(SavedCalculation.id)).filter(
+        SavedCalculation.user_id == user_id, SavedCalculation.calc_type == calc_type
+    ).scalar()
+    if n >= cap:
+        what = "GPA saves" if calc_type == GPA else "saved calculations"
+        raise HTTPException(status_code=409, detail=f"You've hit the limit of {cap} {what}. Delete a few to save more.")
 
 
-def _own_calculation(db: Session, calculation_id: int, user_id: int) -> Optional[SavedCalculation]:
-    return db.query(SavedCalculation).filter(
+def own_or_404(db: Session, calculation_id: int, user_id: int, calc_type: str) -> SavedCalculation:
+    calc = db.query(SavedCalculation).filter(
         SavedCalculation.id == calculation_id,
         SavedCalculation.user_id == user_id,
+        SavedCalculation.calc_type == calc_type,
     ).first()
+    if not calc:
+        what = "GPA calculation" if calc_type == GPA else "Calculation"
+        raise HTTPException(status_code=404, detail=f"{what} not found or unauthorized")
+    return calc
 
 
-def _clean_name(value: Any, default: str) -> str:
-    if value is None:
-        return default
-    if not isinstance(value, str):
-        bad_request("name must be a string")
-    if len(value) > MAX_NAME_LEN:
-        bad_request(f"name is too long ({MAX_NAME_LEN} characters max)")
-    return value
+def delete_calc(db: Session, calc: SavedCalculation, detail: str):
+    with writing(db, detail, "failed to delete calculation %s", calc.id):
+        db.query(Category).filter(Category.calculation_id == calc.id).delete(synchronize_session=False)
+        db.delete(calc)
+        db.commit()
 
 
-def _clean_raw_data(value: Any, default: str) -> str:
-    if value is None:
-        return default
-    if not isinstance(value, str):
-        bad_request("raw_data must be a string")
-    if len(value) > config.MAX_RAW_TEXT_CHARS:
-        bad_request("raw_data is too long")
-    return value
+def light_rows(db: Session, user_id: int):
+    """Grade calculations, newest first, loading only the summary columns."""
+    return (
+        db.query(SavedCalculation)
+        .options(load_only(SavedCalculation.id, SavedCalculation.name, SavedCalculation.created_at,
+                           SavedCalculation.summary))
+        .filter(SavedCalculation.user_id == user_id, SavedCalculation.calc_type == GRADE)
+        .order_by(desc(SavedCalculation.created_at), desc(SavedCalculation.id))
+    )
 
 
-def _number(value: Any, default: float = 0) -> Any:
-    """Numbers stay numbers, numeric strings are allowed (the frontend sends some), anything else is rejected."""
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        bad_request("expected a number")
-    if isinstance(value, int) and abs(value) > 10**15:
-        bad_request("expected a smaller number")
-    if isinstance(value, (int, float)):
-        if not math.isfinite(value):
-            bad_request("expected a finite number")
-        return value
-    if isinstance(value, str) and len(value) <= 32:
-        try:
-            if math.isfinite(float(value)):
-                return value
-        except ValueError:
-            pass
-    bad_request("expected a number")
+def light_payload(calc: SavedCalculation, tz: str) -> dict:
+    s = summary_of(calc)
+    return {
+        "id": calc.id,
+        "name": calc.name,
+        "created_at": format_datetime_for_response(calc.created_at, tz),
+        "results": json_safe(summary_results(s)),
+        "assignment_count": summary_count(s),
+        "category_count": len(summary_categories(s)),
+    }
 
 
-def _clean_categories(raw: Any) -> list[dict]:
-    if raw is None:
-        return []
-    if not isinstance(raw, list):
-        bad_request("categories must be a list")
-    if len(raw) > MAX_CATEGORIES:
-        bad_request(f"too many categories ({MAX_CATEGORIES} max)")
-    cleaned = []
-    for cat in raw:
-        if not isinstance(cat, dict):
-            bad_request("each category must be an object")
-        name = cat.get("name", "")
-        if not isinstance(name, str) or len(name) > MAX_NAME_LEN:
-            bad_request("category name must be a short string")
-        weight = cat.get("weight", 0)
-        if weight is None:
-            weight = 0
-        if isinstance(weight, bool) or not isinstance(weight, (int, float, str)):
-            bad_request("category weight must be a number")
-        try:
-            weight = float(weight)
-        except (ValueError, OverflowError):
-            bad_request("category weight must be a number")
-        if not math.isfinite(weight):
-            bad_request("category weight must be a number")
-        assignments = cat.get("assignments", [])
-        if assignments is None:
-            assignments = []
-        if not isinstance(assignments, list) or len(assignments) > MAX_ASSIGNMENTS_PER_CATEGORY:
-            bad_request("category assignments must be a list")
-        if not all(isinstance(a, dict) for a in assignments):
-            bad_request("each assignment must be an object")
-        cleaned.append({"name": name, "weight": weight, "assignments": assignments})
-    return cleaned
-
-
-def _list_or_empty(value: Any, field: str) -> list:
-    if value is None:
-        return []
-    if not isinstance(value, list):
-        bad_request(f"{field} must be a list")
-    return value
-
-
-def _categories_payload(calc: SavedCalculation) -> list[dict]:
+def categories_payload(calc: SavedCalculation) -> list[dict]:
     return [
-        {"name": cat.name, "weight": cat.weight, "assignments": cat.assignments}
-        for cat in calc.categories
+        {"name": cat.name, "weight": finite(cat.weight) or 0, "assignments": json_safe(cat.assignments)}
+        for cat in sorted(calc.categories, key=lambda c: c.id)
     ]
 
 
-def _category_grade(assignments) -> Optional[float]:
-    earned = possible = 0.0
-    for a in assignments or []:
-        if not isinstance(a, dict):
-            continue
-        try:
-            earned += float(a.get("score", 0) or 0)
-            possible += float(a.get("total_points", 0) or 0)
-        except (TypeError, ValueError):
-            continue
-    return (earned / possible * 100) if possible > 0 else None
+def header_categories(raw: str | None) -> list[str] | None:
+    """X-Grade-Categories: a JSON list of up to 50 short names, anything else is ignored."""
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, RecursionError):
+        return None
+    if (
+        isinstance(parsed, list)
+        and len(parsed) <= MAX_HEADER_CATEGORIES
+        and all(isinstance(c, str) and 0 < len(c) <= MAX_CATEGORY_NAME_LEN for c in parsed)
+    ):
+        return parsed or None
+    return None
 
 
-def _overall(calc: SavedCalculation) -> Any:
-    results = calc.results if isinstance(calc.results, dict) else {}
-    return results.get("overall_grade", 0)
+def overall(assignments: list[Assignment]) -> dict:
+    """Points earned/possible over graded assignments, and the percentage."""
+    earned = sum(a.score for a in assignments if a.status == "GRADED")
+    possible = sum(a.total_points for a in assignments if a.status == "GRADED")
+    grade = (earned / possible * 100) if possible > 0 else 0
+    if not all(math.isfinite(x) for x in (earned, possible, grade)):
+        raise HTTPException(status_code=400, detail="Those numbers are too large")
+    return {"overall_grade": grade, "total_points_earned": earned, "total_points_possible": possible}
 
 
 @router.post("/calculate/raw",
@@ -171,51 +166,43 @@ def _overall(calc: SavedCalculation) -> Any:
 async def calculate_grades_raw(
     request: Request,
     raw_data: str = Body(..., media_type="text/plain"),
-    x_grade_categories: Optional[str] = Header(None)
+    x_grade_categories: str | None = Header(None),
+    db: Session = Depends(get_db),
 ):
     session_manager.rate_limiter.limit_request(
         request, max_requests=config.RATE_LIMIT_CALCULATE, period=60, bucket="calculate"
     )
     if len(raw_data) > config.MAX_RAW_TEXT_CHARS:
         raise HTTPException(status_code=413, detail="Pasted text is too long")
+    available_categories = header_categories(x_grade_categories)
 
-    available_categories = None
-    if x_grade_categories:
-        try:
-            parsed = json.loads(x_grade_categories)
-        except (json.JSONDecodeError, RecursionError):
-            parsed = None
-        if (
-            isinstance(parsed, list)
-            and len(parsed) <= MAX_HEADER_CATEGORIES
-            and all(isinstance(c, str) and 0 < len(c) <= MAX_CATEGORY_NAME_LEN for c in parsed)
-        ):
-            available_categories = parsed or None
+    # OpenAI is only for signed-in users, charged to their IP /64 and their account. Anyone else
+    # (and everyone while there's no API key) gets the rule-based categories
+    quota_keys = None
+    if available_categories and openai_categorizer.client is not None:
+        user_id = await run_in_threadpool(session_manager.get_user_id, request, db)
+        if user_id:
+            quota_keys = [f"openai-ip:{client_ip(request)}", f"openai-user:{user_id}"]
 
     try:
-        assignments = await parse_blackboard_grades(raw_data, available_categories)
+        assignments = await parse_blackboard_grades(raw_data, available_categories, quota_keys)
+    except ParserBusy:
+        raise HTTPException(
+            status_code=503,
+            detail="GradeFlow is busy right now, try again in a few seconds",
+            headers={"Retry-After": "5"},
+        )
     except Exception:
         log.exception("grade parsing failed")
         raise HTTPException(status_code=400, detail="Couldn't parse the grades")
 
     if not assignments:
-        raise HTTPException(
-            status_code=400,
-            detail="No valid assignments could be parsed from the input data"
-        )
+        raise HTTPException(status_code=400, detail="No valid assignments could be parsed from the input data")
 
-    total_points_earned = sum(a.score for a in assignments if a.status == "GRADED")
-    total_points_possible = sum(a.total_points for a in assignments if a.status == "GRADED")
-    overall_grade = (total_points_earned / total_points_possible * 100) if total_points_possible > 0 else 0
-    if not all(math.isfinite(x) for x in (total_points_earned, total_points_possible, overall_grade)):
-        raise HTTPException(status_code=400, detail="Those numbers are too large")
+    return JSONResponse({"assignments": [a.model_dump(mode="json") for a in assignments], **overall(assignments)})
 
-    return JSONResponse({
-        "assignments": [a.model_dump(mode="json") for a in assignments],
-        "overall_grade": overall_grade,
-        "total_points_earned": total_points_earned,
-        "total_points_possible": total_points_possible
-    })
+
+# grade calculations
 
 @router.post("/save")
 def save_calculation(
@@ -223,187 +210,51 @@ def save_calculation(
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    name = _clean_name(calculation_data.get("name"), "Unnamed Calculation")
-    raw_data = _clean_raw_data(calculation_data.get("raw_data"), "")
-    categories = _clean_categories(calculation_data.get("categories"))
-    mode = calculation_data.get("calculation_mode", "blackboard")
-    if not isinstance(mode, str) or len(mode) > 32:
-        bad_request("calculation_mode must be a short string")
+    limit_writes(user_id)
+    check_total_size(calculation_data)
+    name = clean_str(calculation_data.get("name"), "name", MAX_NAME_LEN, default="Unnamed Calculation")
+    raw_data = clean_raw_data(calculation_data.get("raw_data"), "")
+    categories = clean_categories(calculation_data.get("categories"))
     results = {
-        "overall_grade": _number(calculation_data.get("overall_grade")),
-        "total_points_earned": _number(calculation_data.get("total_points_earned")),
-        "total_points_possible": _number(calculation_data.get("total_points_possible")),
-        "calculation_mode": mode,
-        "manual_grades": _list_or_empty(calculation_data.get("manualGrades"), "manualGrades"),
+        "overall_grade": clean_number(calculation_data.get("overall_grade"), "overall_grade"),
+        "total_points_earned": clean_number(calculation_data.get("total_points_earned"), "total_points_earned"),
+        "total_points_possible": clean_number(calculation_data.get("total_points_possible"), "total_points_possible"),
+        "calculation_mode": clean_str(calculation_data.get("calculation_mode"), "calculation_mode", 32, default="blackboard"),
+        "manual_grades": clean_manual_grades(calculation_data.get("manualGrades")),
     }
+    check_room(db, user_id, GRADE)
 
-    try:
-        new_calculation = SavedCalculation(user_id=user_id, name=name, raw_data=raw_data, results=results)
-        db.add(new_calculation)
+    with writing(db, "Failed to save calculation", "failed to save calculation for user %s", user_id):
+        calc = SavedCalculation(
+            user_id=user_id, name=name, raw_data=raw_data, results=results,
+            calc_type=GRADE, summary=build_summary(results, categories),
+        )
+        db.add(calc)
         db.flush()
-        for cat in categories:
-            db.add(Category(calculation_id=new_calculation.id, **cat))
+        db.add_all(Category(calculation_id=calc.id, **cat) for cat in categories)
         db.commit()
-        db.refresh(new_calculation)
-    except Exception:
-        db.rollback()
-        log.exception("failed to save calculation for user %s", user_id)
-        raise HTTPException(status_code=500, detail="Failed to save calculation")
+    return {"id": calc.id, "message": "Calculation saved successfully"}
 
-    return JSONResponse({
-        "id": new_calculation.id,
-        "message": "Calculation saved successfully"
-    })
-
-
-def _gpa_results(gpa_data: dict) -> dict:
-    return {
-        "calculation_type": "gpa",
-        "overall_gpa": _number(gpa_data.get("overallGPA"), "0.00"),
-        "major_gpa": _number(gpa_data.get("majorGPA"), "0.00"),
-        "courses": _list_or_empty(gpa_data.get("courses"), "courses"),
-        "major_courses": _list_or_empty(gpa_data.get("majorCourses"), "majorCourses"),
-    }
-
-
-def _gpa_payload(calc: SavedCalculation, timezone_str: str) -> dict:
-    return {
-        "id": calc.id,
-        "name": calc.name,
-        "created_at": format_datetime_for_response(calc.created_at, timezone_str),
-        "overallGPA": calc.results.get("overall_gpa", "0.00"),
-        "majorGPA": calc.results.get("major_gpa", "0.00"),
-        "courses": calc.results.get("courses", []),
-        "majorCourses": calc.results.get("major_courses", [])
-    }
-
-
-@router.post("/gpa/save")
-def save_gpa_calculation(
-    gpa_data: dict = Body(...),
-    db: Session = Depends(get_db),
-    user_id: int = Depends(session_manager.require_auth)
-):
-    name = _clean_name(gpa_data.get("name"), "Unnamed GPA")
-    results = _gpa_results(gpa_data)
-    try:
-        new_calculation = SavedCalculation(user_id=user_id, name=name, raw_data="", results=results)
-        db.add(new_calculation)
-        db.commit()
-        db.refresh(new_calculation)
-    except Exception:
-        db.rollback()
-        log.exception("failed to save GPA for user %s", user_id)
-        raise HTTPException(status_code=500, detail="Failed to save GPA calculation")
-
-    return JSONResponse({
-        "id": new_calculation.id,
-        "message": "GPA calculation saved successfully"
-    })
-
-@router.get("/gpa/saved")
-def get_saved_gpa_calculations(
-    db: Session = Depends(get_db),
-    user_id: int = Depends(session_manager.require_auth)
-):
-    timezone_str = get_user_timezone(db, user_id)
-    calculations = db.query(SavedCalculation).filter(SavedCalculation.user_id == user_id).all()
-    return [_gpa_payload(calc, timezone_str) for calc in calculations if _is_gpa(calc)]
-
-@router.get("/gpa/{calculation_id}")
-def get_gpa_calculation(
-    calculation_id: int,
-    db: Session = Depends(get_db),
-    user_id: int = Depends(session_manager.require_auth)
-):
-    calculation = _own_calculation(db, calculation_id, user_id)
-    if not calculation:
-        raise HTTPException(status_code=404, detail="GPA calculation not found or unauthorized")
-    if not _is_gpa(calculation):
-        raise HTTPException(status_code=404, detail="Not a valid GPA calculation")
-    return _gpa_payload(calculation, get_user_timezone(db, user_id))
-
-@router.put("/gpa/{calculation_id}")
-def update_gpa_calculation(
-    calculation_id: int,
-    gpa_data: dict = Body(...),
-    db: Session = Depends(get_db),
-    user_id: int = Depends(session_manager.require_auth)
-):
-    calculation = _own_calculation(db, calculation_id, user_id)
-    if not calculation:
-        raise HTTPException(status_code=404, detail="GPA calculation not found or unauthorized")
-    if not _is_gpa(calculation):
-        raise HTTPException(status_code=404, detail="Not a valid GPA calculation")
-
-    name = _clean_name(gpa_data.get("name"), calculation.name)
-    results = _gpa_results(gpa_data)
-    try:
-        calculation.name = name
-        calculation.results = results
-        db.commit()
-        db.refresh(calculation)
-    except Exception:
-        db.rollback()
-        log.exception("failed to update GPA %s", calculation_id)
-        raise HTTPException(status_code=500, detail="Failed to update GPA calculation")
-
-    return JSONResponse({
-        "id": calculation.id,
-        "message": "GPA calculation updated successfully"
-    })
-
-@router.delete("/gpa/{calculation_id}")
-def delete_gpa_calculation(
-    calculation_id: int,
-    db: Session = Depends(get_db),
-    user_id: int = Depends(session_manager.require_auth)
-):
-    calculation = _own_calculation(db, calculation_id, user_id)
-    if not calculation:
-        raise HTTPException(status_code=404, detail="GPA calculation not found or unauthorized")
-    if not _is_gpa(calculation):
-        raise HTTPException(status_code=404, detail="Not a valid GPA calculation")
-    try:
-        db.query(Category).filter(Category.calculation_id == calculation_id).delete(synchronize_session=False)
-        db.delete(calculation)
-        db.commit()
-    except Exception:
-        db.rollback()
-        log.exception("failed to delete GPA %s", calculation_id)
-        raise HTTPException(status_code=500, detail="Failed to delete GPA calculation")
-
-    return JSONResponse({"message": "GPA calculation deleted successfully"})
 
 @router.get("/saved")
 def get_saved_calculations(
+    limit: int = Query(MAX_SAVED_CALCS, ge=1, le=MAX_SAVED_CALCS),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    timezone_str = get_user_timezone(db, user_id)
-    calculations = db.query(SavedCalculation).filter(SavedCalculation.user_id == user_id).all()
-    return [
-        {
-            "id": calc.id,
-            "name": calc.name,
-            "created_at": format_datetime_for_response(calc.created_at, timezone_str),
-            "results": calc.results,
-            "categories": _categories_payload(calc),
-        }
-        for calc in calculations if not _is_gpa(calc)
-    ]
+    """Lightweight rows, newest first: no raw_data or assignments (GET /{id} has those)."""
+    tz = user_timezone(db, user_id)
+    return [light_payload(calc, tz) for calc in light_rows(db, user_id).offset(offset).limit(limit)]
+
 
 @router.get("/dashboard/stats")
 def get_dashboard_stats(
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    timezone_str = get_user_timezone(db, user_id)
-    all_calculations = db.query(SavedCalculation).filter(
-        SavedCalculation.user_id == user_id
-    ).order_by(desc(SavedCalculation.created_at)).all()
-    calculations = [calc for calc in all_calculations if not _is_gpa(calc)]
-
+    tz = user_timezone(db, user_id)
+    calculations = light_rows(db, user_id).all()
     if not calculations:
         return {
             "latest_grade": None,
@@ -413,67 +264,50 @@ def get_dashboard_stats(
             "category_averages": {}
         }
 
-    total_grades = 0
+    total_grades = 0.0
     total_assignments = 0
     grade_history = []
-    category_averages = {}
-    category_counts = {}
-
+    sums: dict[str, float] = {}
+    counts: dict[str, int] = {}
     for calc in calculations:
-        grade = _overall(calc)
+        s = summary_of(calc)
         grade_history.append({
-            "date": format_datetime_for_response(calc.created_at, timezone_str),
-            "grade": grade
+            "date": format_datetime_for_response(calc.created_at, tz),
+            "grade": shown_grade(s),
         })
-        try:
-            total_grades += float(grade or 0)
-        except (TypeError, ValueError):
-            pass
+        total_grades += summary_grade(s) or 0
+        total_assignments += summary_count(s)
+        for cat in summary_categories(s):
+            name = str(cat.get("name") or "")
+            sums.setdefault(name, 0.0)
+            counts.setdefault(name, 0)
+            g = summary_category_grade(cat)
+            if g is not None:
+                sums[name] += g
+                counts[name] += 1
 
-        for category in calc.categories:
-            total_assignments += len(category.assignments or [])
-            if category.name not in category_averages:
-                category_averages[category.name] = 0
-                category_counts[category.name] = 0
-            category_grade = _category_grade(category.assignments)
-            if category_grade is not None:
-                category_averages[category.name] += category_grade
-                category_counts[category.name] += 1
-
-    average_grade = total_grades / len(calculations) if calculations else 0
-    for category in category_averages:
-        if category_counts[category] > 0:
-            category_averages[category] /= category_counts[category]
+    def avg(total, n):
+        v = total / n if n else 0
+        return v if math.isfinite(v) else 0
 
     return {
-        "latest_grade": _overall(calculations[0]),
-        "average_grade": average_grade,
+        "latest_grade": shown_grade(summary_of(calculations[0])),
+        "average_grade": avg(total_grades, len(calculations)),
         "total_assignments": total_assignments,
         "grade_history": grade_history,
-        "category_averages": category_averages
+        "category_averages": {n: avg(sums[n], counts[n]) for n in sums},
     }
+
 
 @router.get("/dashboard/recent")
 def get_recent_calculations(
-    limit: int = Query(3, ge=1, le=100),
+    limit: int = Query(3, ge=1, le=50),
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    timezone_str = get_user_timezone(db, user_id)
-    all_calcs = db.query(SavedCalculation).filter(
-        SavedCalculation.user_id == user_id
-    ).order_by(desc(SavedCalculation.created_at)).all()
-    regular_calcs = [calc for calc in all_calcs if not _is_gpa(calc)][:limit]
-    return [
-        {
-            "id": calc.id,
-            "name": calc.name,
-            "created_at": format_datetime_for_response(calc.created_at, timezone_str),
-            "results": calc.results,
-            "categories": _categories_payload(calc),
-        }
-        for calc in regular_calcs
-    ]
+    tz = user_timezone(db, user_id)
+    return [light_payload(calc, tz) for calc in light_rows(db, user_id).limit(limit)]
+
 
 @router.get("/dashboard/trends")
 def get_grade_trends(
@@ -481,31 +315,130 @@ def get_grade_trends(
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    timezone_str = get_user_timezone(db, user_id)
-    end_date = datetime.utcnow()
-    start_date = end_date - timedelta(days=days)
-    all_calculations = db.query(SavedCalculation).filter(
-        SavedCalculation.user_id == user_id,
-        SavedCalculation.created_at >= start_date,
-        SavedCalculation.created_at <= end_date
-    ).order_by(SavedCalculation.created_at).all()
-    calculations = [calc for calc in all_calculations if not _is_gpa(calc)]
-
+    tz = user_timezone(db, user_id)
+    start_date = utcnow() - timedelta(days=days)
+    calculations = (
+        light_rows(db, user_id)
+        .filter(SavedCalculation.created_at >= start_date)
+        .order_by(None)
+        .order_by(SavedCalculation.created_at, SavedCalculation.id)
+    )
     grade_trends = []
-    category_trends = {}
+    category_trends: dict[str, list] = {}
     for calc in calculations:
-        date = format_datetime_for_response(calc.created_at, timezone_str)
-        grade_trends.append({"date": date, "grade": _overall(calc)})
-        for category in calc.categories:
-            grade = _category_grade(category.assignments)
-            category_trends.setdefault(category.name, []).append(
-                {"date": date, "grade": grade if grade is not None else 0}
+        s = summary_of(calc)
+        date = format_datetime_for_response(calc.created_at, tz)
+        grade_trends.append({"date": date, "grade": shown_grade(s)})
+        for cat in summary_categories(s):
+            g = summary_category_grade(cat)
+            category_trends.setdefault(str(cat.get("name") or ""), []).append(
+                {"date": date, "grade": g if g is not None else 0}
             )
+    return {"overall_trend": grade_trends, "category_trends": category_trends}
 
+
+# GPA
+
+def gpa_results(gpa_data: dict) -> dict:
     return {
-        "overall_trend": grade_trends,
-        "category_trends": category_trends
+        "calculation_type": "gpa",
+        "overall_gpa": clean_number(gpa_data.get("overallGPA"), "overallGPA", "0.00"),
+        "major_gpa": clean_number(gpa_data.get("majorGPA"), "majorGPA", "0.00"),
+        "courses": clean_courses(gpa_data.get("courses"), "courses"),
+        "major_courses": clean_courses(gpa_data.get("majorCourses"), "majorCourses"),
     }
+
+
+def gpa_payload(calc: SavedCalculation, tz: str) -> dict:
+    results = calc.results if isinstance(calc.results, dict) else {}
+    return {
+        "id": calc.id,
+        "name": calc.name,
+        "created_at": format_datetime_for_response(calc.created_at, tz),
+        "overallGPA": json_safe(results.get("overall_gpa", "0.00")),
+        "majorGPA": json_safe(results.get("major_gpa", "0.00")),
+        "courses": json_safe(results.get("courses", [])),
+        "majorCourses": json_safe(results.get("major_courses", []))
+    }
+
+
+@router.post("/gpa/save")
+def save_gpa_calculation(
+    gpa_data: dict = Body(...),
+    db: Session = Depends(get_db),
+    user_id: int = Depends(session_manager.require_auth)
+):
+    limit_writes(user_id)
+    check_total_size(gpa_data)
+    name = clean_str(gpa_data.get("name"), "name", MAX_NAME_LEN, default="Unnamed GPA")
+    results = gpa_results(gpa_data)
+    check_room(db, user_id, GPA)
+    with writing(db, "Failed to save GPA calculation", "failed to save GPA for user %s", user_id):
+        calc = SavedCalculation(user_id=user_id, name=name, raw_data="", results=results, calc_type=GPA)
+        db.add(calc)
+        db.commit()
+    return {"id": calc.id, "message": "GPA calculation saved successfully"}
+
+
+@router.get("/gpa/saved")
+def get_saved_gpa_calculations(
+    limit: int = Query(MAX_SAVED_GPAS, ge=1, le=MAX_SAVED_GPAS),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    user_id: int = Depends(session_manager.require_auth)
+):
+    """Newest first. Each GPA is bounded (100 courses of short fields), so these stay small."""
+    tz = user_timezone(db, user_id)
+    rows = (
+        db.query(SavedCalculation)
+        .filter(SavedCalculation.user_id == user_id, SavedCalculation.calc_type == GPA)
+        .order_by(desc(SavedCalculation.created_at), desc(SavedCalculation.id))
+        .offset(offset).limit(limit)
+    )
+    return [gpa_payload(calc, tz) for calc in rows]
+
+
+@router.get("/gpa/{calculation_id}")
+def get_gpa_calculation(
+    calculation_id: int,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(session_manager.require_auth)
+):
+    calc = own_or_404(db, calculation_id, user_id, GPA)
+    return gpa_payload(calc, user_timezone(db, user_id))
+
+
+@router.put("/gpa/{calculation_id}")
+def update_gpa_calculation(
+    calculation_id: int,
+    gpa_data: dict = Body(...),
+    db: Session = Depends(get_db),
+    user_id: int = Depends(session_manager.require_auth)
+):
+    limit_writes(user_id)
+    calc = own_or_404(db, calculation_id, user_id, GPA)
+    check_total_size(gpa_data)
+    name = clean_str(gpa_data.get("name"), "name", MAX_NAME_LEN, default=calc.name)
+    results = gpa_results(gpa_data)
+    with writing(db, "Failed to update GPA calculation", "failed to update GPA %s", calculation_id):
+        calc.name = name
+        calc.results = results
+        db.commit()
+    return {"id": calc.id, "message": "GPA calculation updated successfully"}
+
+
+@router.delete("/gpa/{calculation_id}")
+def delete_gpa_calculation(
+    calculation_id: int,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(session_manager.require_auth)
+):
+    limit_writes(user_id)
+    delete_calc(db, own_or_404(db, calculation_id, user_id, GPA), "Failed to delete GPA calculation")
+    return {"message": "GPA calculation deleted successfully"}
+
+
+# one grade calculation (these come last so /saved, /dashboard/... and /gpa/... match first)
 
 @router.get("/{calculation_id}")
 def get_calculation(
@@ -513,17 +446,16 @@ def get_calculation(
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    calculation = _own_calculation(db, calculation_id, user_id)
-    if not calculation:
-        raise HTTPException(status_code=404, detail="Calculation not found or unauthorized")
+    calc = own_or_404(db, calculation_id, user_id, GRADE)
     return {
-        "id": calculation.id,
-        "name": calculation.name,
-        "created_at": format_datetime_for_response(calculation.created_at, get_user_timezone(db, user_id)),
-        "raw_data": calculation.raw_data,
-        "results": calculation.results,
-        "categories": _categories_payload(calculation),
+        "id": calc.id,
+        "name": calc.name,
+        "created_at": format_datetime_for_response(calc.created_at, user_timezone(db, user_id)),
+        "raw_data": calc.raw_data,
+        "results": json_safe(calc.results),
+        "categories": categories_payload(calc),
     }
+
 
 @router.delete("/{calculation_id}")
 def delete_calculation(
@@ -531,18 +463,10 @@ def delete_calculation(
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    calculation = _own_calculation(db, calculation_id, user_id)
-    if not calculation:
-        raise HTTPException(status_code=404, detail="Calculation not found or unauthorized")
-    try:
-        db.query(Category).filter(Category.calculation_id == calculation_id).delete(synchronize_session=False)
-        db.delete(calculation)
-        db.commit()
-    except Exception:
-        db.rollback()
-        log.exception("failed to delete calculation %s", calculation_id)
-        raise HTTPException(status_code=500, detail="Failed to delete calculation")
+    limit_writes(user_id)
+    delete_calc(db, own_or_404(db, calculation_id, user_id, GRADE), "Failed to delete calculation")
     return {"message": "Calculation deleted successfully"}
+
 
 @router.put("/{calculation_id}")
 def update_calculation(
@@ -551,36 +475,32 @@ def update_calculation(
     db: Session = Depends(get_db),
     user_id: int = Depends(session_manager.require_auth)
 ):
-    calculation = _own_calculation(db, calculation_id, user_id)
-    if not calculation:
-        raise HTTPException(status_code=404, detail="Calculation not found or unauthorized")
+    limit_writes(user_id)
+    calc = own_or_404(db, calculation_id, user_id, GRADE)
+    check_total_size(calculation_data)
+    name = clean_str(calculation_data.get("name"), "name", MAX_NAME_LEN, default=calc.name)
+    raw_data = clean_raw_data(calculation_data.get("raw_data"), calc.raw_data or "")
+    results = clean_results(calculation_data["results"]) if "results" in calculation_data else calc.results
+    if "categories" in calculation_data:
+        categories = clean_categories(calculation_data.get("categories"))
+    else:
+        categories = [{"name": c.name, "weight": c.weight, "assignments": c.assignments} for c in calc.categories]
 
-    name = _clean_name(calculation_data.get("name"), calculation.name)
-    raw_data = _clean_raw_data(calculation_data.get("raw_data"), calculation.raw_data)
-    results = calculation_data.get("results", calculation.results)
-    if results is not None and not isinstance(results, dict):
-        bad_request("results must be an object")
-    categories = _clean_categories(calculation_data.get("categories"))
-
-    try:
-        calculation.name = name
-        calculation.raw_data = raw_data
-        calculation.results = results
+    with writing(db, "Failed to update calculation", "failed to update calculation %s", calculation_id):
+        calc.name = name
+        calc.raw_data = raw_data
+        calc.results = results
+        calc.summary = build_summary(results, categories)
         db.query(Category).filter(Category.calculation_id == calculation_id).delete(synchronize_session=False)
         db.flush()
-        for cat in categories:
-            db.add(Category(calculation_id=calculation_id, **cat))
+        db.add_all(Category(calculation_id=calculation_id, **cat) for cat in categories)
         db.commit()
-        db.refresh(calculation)
-    except Exception:
-        db.rollback()
-        log.exception("failed to update calculation %s", calculation_id)
-        raise HTTPException(status_code=500, detail="Failed to update calculation")
+        db.refresh(calc)
 
     return {
-        "id": calculation.id,
-        "name": calculation.name,
-        "raw_data": calculation.raw_data,
-        "results": calculation.results,
-        "categories": _categories_payload(calculation),
+        "id": calc.id,
+        "name": calc.name,
+        "raw_data": calc.raw_data,
+        "results": json_safe(calc.results),
+        "categories": categories_payload(calc),
     }

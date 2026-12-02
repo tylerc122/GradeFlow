@@ -64,7 +64,8 @@ export function GPAProvider({ children }) {
   }, [courses, user, authLoading]);
 
   const fetchSaved = useCallback(async () => {
-    const list = await api("/api/grades/gpa/saved");
+    // newest first, and only the newest is used
+    const list = await api("/api/grades/gpa/saved?limit=1");
     const latest = [...(list || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
     setSaved(latest);
     return latest;

@@ -5,7 +5,7 @@ import { ArrowUpRight, Plus, Search, Trash2 } from "lucide-react";
 import Button from "../components/ui/Button";
 import Dialog from "../components/ui/Dialog";
 import { api } from "../lib/api";
-import { assignmentCount, parseDate, relativeDate, savedGrade } from "../lib/format";
+import { assignmentCount, categoryCount, parseDate, relativeDate, savedGrade } from "../lib/format";
 import { KEYS } from "../state/storage";
 import { useToast } from "../state/toast";
 import { useAuth } from "../state/auth";
@@ -153,7 +153,7 @@ export default function SavedList() {
                         {String(c.id) === lastViewed && <span className="badge">Last opened</span>}
                       </span>
                       <span className="saved-meta faint">
-                        {relativeDate(c.created_at)} · {(c.categories || []).length} categories
+                        {relativeDate(c.created_at)} · {categoryCount(c)} categories
                         {manual ? " · entered manually" : ` · ${n} assignments`}
                       </span>
                     </span>
