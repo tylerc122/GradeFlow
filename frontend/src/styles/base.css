@@ -18,7 +18,7 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: 1.55;
-  font-feature-settings: "ss01" 0, "cv11" 1;
+  font-variant-numeric: lining-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -38,8 +38,8 @@ h2,
 h3,
 h4 {
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  letter-spacing: -0.012em;
+  line-height: 1.18;
   text-wrap: balance;
 }
 
@@ -86,7 +86,7 @@ button {
 }
 
 .tnum {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .visually-hidden {
@@ -139,7 +139,8 @@ button {
 
 .page-title {
   font-size: var(--text-3xl);
-  letter-spacing: -0.03em;
+  font-weight: 650;
+  letter-spacing: -0.022em;
 }
 
 @media (max-width: 560px) {
@@ -168,20 +169,6 @@ button {
   color: var(--text-3);
 }
 
-/* Highlighter mark: the brand's one flourish */
-.mark {
-  background: linear-gradient(transparent 12%, var(--accent) 12%, var(--accent) 88%, transparent 88%);
-  color: var(--on-accent);
-  padding-inline: 0.12em;
-  margin-inline: -0.06em;
-  border-radius: 3px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
-[data-theme="dark"] .mark {
-  color: var(--on-accent);
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,

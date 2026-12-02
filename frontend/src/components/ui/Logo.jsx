@@ -12,11 +12,14 @@ export function LogoMark({ size = 24 }) {
   );
 }
 
+/** The wordmark: set in the text face, with the pen tick a teacher puts next to a right answer. */
 export default function Logo() {
   return (
     <span className="logo">
-      <LogoMark />
       GradeFlow
+      <svg className="logo-tick" viewBox="0 0 16 12" aria-hidden width="13" height="10">
+        <path d="M1.5 6.5 L5.6 10.2 L14.5 1.6" />
+      </svg>
     </span>
   );
 }
