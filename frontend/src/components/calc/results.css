@@ -113,6 +113,11 @@
   gap: 4px;
 }
 
+.planner-slot {
+  min-height: 3.9em;
+  font-size: var(--text-sm);
+}
+
 .planner-msg {
   font-size: var(--text-sm);
   color: var(--text-2);
@@ -276,9 +281,21 @@
   white-space: nowrap;
 }
 
+/* one width whether it shows "9 / 10" or an input box (what-if on), so toggling what-if
+   doesn't slide the percent column and the names around */
 .score {
   white-space: nowrap;
   text-align: right;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 8.5rem;
+}
+
+.score > .faint {
+  min-width: 3.4em;
+  text-align: left;
 }
 
 .score-edit {

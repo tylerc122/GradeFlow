@@ -100,6 +100,9 @@ function TargetPlanner({ categories, ctx }) {
           })}
         </div>
       </div>
+      {/* the answer's slot is held open, so a message appearing or changing length doesn't push
+          the categories below it (on phones the summary sits above them) */}
+      <div className="planner-slot">
       <AnimatePresence mode="wait" initial={false}>
         {msg && (
           <motion.p
@@ -115,6 +118,7 @@ function TargetPlanner({ categories, ctx }) {
           </motion.p>
         )}
       </AnimatePresence>
+      </div>
     </div>
   );
 }
