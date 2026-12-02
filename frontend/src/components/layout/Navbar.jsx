@@ -115,7 +115,7 @@ export default function Navbar() {
   }
 
   const links = [
-    { to: "/calculator", label: "Grade calculator" },
+    { to: "/calculator", label: "Calculator" },
     { to: "/gpa", label: "GPA" },
     ...(user ? [{ to: "/grades", label: "Saved" }, { to: "/dashboard", label: "Dashboard" }] : []),
     { to: "/about", label: "About" },
@@ -135,9 +135,9 @@ export default function Navbar() {
                 <>
                   {isActive && (
                     <motion.span
-                      layoutId="nav-pill"
-                      className="nav-pill"
-                      transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.4, bounce: 0.1 }}
+                      layoutId="nav-underline"
+                      className="nav-underline"
+                      transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.38, bounce: 0 }}
                     />
                   )}
                   <span className="nav-link-text">{l.label}</span>

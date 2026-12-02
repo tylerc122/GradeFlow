@@ -3,9 +3,7 @@
   top: 0;
   z-index: 50;
   height: var(--nav-h);
-  background: color-mix(in oklch, var(--bg) 82%, transparent);
-  backdrop-filter: saturate(1.4) blur(14px);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  background: var(--bg);
   border-bottom: 1px solid transparent;
   transition: border-color var(--dur) ease, background-color var(--dur) ease;
 }
@@ -23,11 +21,20 @@
 
 .logo {
   display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  font-size: 16px;
+  align-items: flex-start;
+  gap: 1px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-size: 17px;
+}
+
+.logo-tick {
+  margin-top: -2px;
+  fill: none;
+  stroke: var(--pen);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .nav-brand {
@@ -44,11 +51,10 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 32px;
-  padding-inline: 12px;
-  border-radius: 8px;
+  height: var(--nav-h);
+  padding-inline: 10px;
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 550;
   color: var(--text-2);
   transition: color var(--dur-fast) ease;
 }
@@ -62,11 +68,13 @@
   z-index: 1;
 }
 
-.nav-pill {
+.nav-underline {
   position: absolute;
-  inset: 0;
-  border-radius: 8px;
-  background: var(--bg-hover);
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--ink);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -97,11 +105,11 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line-strong);
   font-size: 13px;
   font-weight: 650;
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--on-accent) 12%, transparent) inset;
   transition: transform var(--dur-press) var(--ease-out);
 }
 
@@ -133,7 +141,6 @@
   right: 0;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
-  box-shadow: var(--shadow);
 }
 
 .nav-sheet-inner {
@@ -148,8 +155,8 @@
   align-items: center;
   height: 44px;
   padding-inline: 12px;
-  border-radius: 10px;
-  font-weight: 500;
+  border-radius: var(--radius);
+  font-weight: 550;
   color: var(--text-2);
   text-align: left;
 }
