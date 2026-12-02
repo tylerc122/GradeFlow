@@ -424,3 +424,7 @@ def _parse_response(response: str, n: int, available_categories: List[str]):
         else:
             results.append((None, 0.0, ["invalid_category_number"]))
     return results
+
+
+# the one shared instance: its cache and quotas are process-wide
+openai_categorizer = OpenAICategorizer()

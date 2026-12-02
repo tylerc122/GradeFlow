@@ -30,7 +30,7 @@ from app.routes import auth as auth_routes
 from app.routes.auth import link_google_user
 from app.services import grade_parser, openai_integration, saved_shapes
 from app.services.openai_integration import OpenAICategorizer
-from app.services.shared_services import openai_categorizer
+from app.services.openai_integration import openai_categorizer
 
 results = {"pass": 0, "fail": 0}
 

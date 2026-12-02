@@ -24,7 +24,7 @@ from ..auth.session_manager import client_ip, session_manager
 from ..database.database import get_db
 from ..database.models import Category, SavedCalculation, User
 from ..services.grade_parser import ParserBusy, parse_blackboard_grades
-from ..services.shared_services import openai_categorizer
+from ..services.openai_integration import openai_categorizer
 from ..services.saved_shapes import (
     MAX_NAME_LEN,
     build_summary,
