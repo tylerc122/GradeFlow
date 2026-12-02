@@ -20,7 +20,7 @@ import { SAMPLE } from "../lib/sample";
 import { uid } from "../lib/ids";
 import "./calculator.css";
 
-const STEPS = ["Categories", "Grades", "Sort", "Results"];
+const STEPS = ["Syllabus", "Grades", "Sort", "Result"];
 const ease = [0.23, 1, 0.32, 1];
 
 
