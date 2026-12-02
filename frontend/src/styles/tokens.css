@@ -9,10 +9,35 @@
  * rules and paper, red pen for the one mark that matters on a screen (your grade, what you
  * need, focus). No soft shadows; surfaces are separated by rules and whitespace.
  */
+/*
+ * A stand-in sized to Libre Franklin, used for the moment before the web font arrives, so the
+ * swap doesn't re-wrap headings or widen numbers (measured: Franklin is 4.2% wider than Arial at
+ * regular weight, 0.9% at bold, with a 0.97/0.25 ascent/descent). Overrides scale with size-adjust.
+ */
+@font-face {
+  font-family: "Libre Franklin Fallback";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 100 549;
+  size-adjust: 104.2%;
+  ascent-override: 93.1%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Libre Franklin Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 550 900;
+  size-adjust: 100.9%;
+  ascent-override: 96.1%;
+  descent-override: 24.8%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* Libre Franklin: Franklin Gothic is the face of American school forms, report cards and
      newspapers' box scores. It has real tabular figures, and one family keeps it plain. */
-  --font-sans: "Libre Franklin Variable", "Franklin Gothic Medium", "Helvetica Neue", ui-sans-serif, system-ui,
+  --font-sans: "Libre Franklin Variable", "Libre Franklin Fallback", "Franklin Gothic Medium", "Helvetica Neue", ui-sans-serif, system-ui,
     sans-serif;
 
   /* type scale (product: fixed rem, ~1.2 steps; display steps for the numbers) */
