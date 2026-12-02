@@ -34,6 +34,7 @@ from ..services.saved_shapes import (
     clean_raw_data,
     clean_results,
     clean_str,
+    finite,
 )
 from ..utils.timezone_utils import format_datetime_for_response
 
@@ -97,6 +98,22 @@ def _light_rows(db: Session, user_id: int):
     )
 
 
+def json_safe(value, depth: int = 0):
+    """
+    Stored JSON with every non-finite float turned into None. Postgres keeps 1e309 as a number and
+    it loads back as inf, which the JSON encoder refuses, so one bad old row would 500 a whole list.
+    """
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if depth > 20:
+        return None
+    if isinstance(value, dict):
+        return {k: json_safe(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return [json_safe(v, depth + 1) for v in value]
+    return value
+
+
 def _summary(calc: SavedCalculation) -> dict:
     s = calc.summary if isinstance(calc.summary, dict) else None
     if s is None:
@@ -111,25 +128,47 @@ def _light_payload(calc: SavedCalculation, tz: str) -> dict:
         "id": calc.id,
         "name": calc.name,
         "created_at": format_datetime_for_response(calc.created_at, tz),
-        "results": s.get("results", {}),
-        "assignment_count": s.get("assignment_count", 0),
-        "category_count": len(s.get("categories", [])),
+        "results": json_safe(_results_of(s)),
+        "assignment_count": _count(s),
+        "category_count": len(_cats(s)),
     }
 
 
 def _categories_payload(calc: SavedCalculation) -> list[dict]:
     return [
-        {"name": cat.name, "weight": cat.weight, "assignments": cat.assignments}
+        {"name": cat.name, "weight": finite(cat.weight) or 0, "assignments": json_safe(cat.assignments)}
         for cat in sorted(calc.categories, key=lambda c: c.id)
     ]
 
 
+def _results_of(s: dict) -> dict:
+    r = s.get("results") if isinstance(s, dict) else None
+    return r if isinstance(r, dict) else {}
+
+
 def _grade_value(s: dict) -> Optional[float]:
-    try:
-        v = float(s.get("results", {}).get("overall_grade", 0) or 0)
-    except (TypeError, ValueError):
-        return None
-    return v if math.isfinite(v) else None
+    """The overall grade as a finite float, or None. Old rows can hold strings, "nan" or huge numbers."""
+    return finite(_results_of(s).get("overall_grade", 0) or 0)
+
+
+def _shown_grade(s: dict):
+    """overall_grade as the client sent it when that is a finite number or numeric string, else 0."""
+    v = _results_of(s).get("overall_grade", 0)
+    return v if finite(v) is not None else 0
+
+
+def _cat_grade(cat) -> Optional[float]:
+    return finite(cat.get("grade")) if isinstance(cat, dict) and cat.get("grade") is not None else None
+
+
+def _cats(s: dict) -> list:
+    c = s.get("categories") if isinstance(s, dict) else None
+    return [x for x in c if isinstance(x, dict)] if isinstance(c, list) else []
+
+
+def _count(s: dict) -> int:
+    n = s.get("assignment_count", 0) if isinstance(s, dict) else 0
+    return n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 10**6 else 0
 
 
 @router.post("/calculate/raw",
@@ -271,24 +310,29 @@ def get_dashboard_stats(
         s = _summary(calc)
         grade_history.append({
             "date": format_datetime_for_response(calc.created_at, tz),
-            "grade": s.get("results", {}).get("overall_grade", 0),
+            "grade": _shown_grade(s),
         })
         total_grades += _grade_value(s) or 0
-        total_assignments += s.get("assignment_count", 0)
-        for cat in s.get("categories", []):
-            name = cat.get("name")
+        total_assignments += _count(s)
+        for cat in _cats(s):
+            name = str(cat.get("name") or "")
             sums.setdefault(name, 0.0)
             counts.setdefault(name, 0)
-            if cat.get("grade") is not None:
-                sums[name] += cat["grade"]
+            g = _cat_grade(cat)
+            if g is not None:
+                sums[name] += g
                 counts[name] += 1
 
+    def _avg(total, n):
+        v = total / n if n else 0
+        return v if math.isfinite(v) else 0
+
     return {
-        "latest_grade": _summary(calculations[0]).get("results", {}).get("overall_grade", 0),
-        "average_grade": total_grades / len(calculations),
+        "latest_grade": _shown_grade(_summary(calculations[0])),
+        "average_grade": _avg(total_grades, len(calculations)),
         "total_assignments": total_assignments,
         "grade_history": grade_history,
-        "category_averages": {n: (sums[n] / counts[n] if counts[n] else 0) for n in sums},
+        "category_averages": {n: _avg(sums[n], counts[n]) for n in sums},
     }
 
 @router.get("/dashboard/recent")
@@ -320,10 +364,11 @@ def get_grade_trends(
     for calc in calculations:
         s = _summary(calc)
         date = format_datetime_for_response(calc.created_at, tz)
-        grade_trends.append({"date": date, "grade": s.get("results", {}).get("overall_grade", 0)})
-        for cat in s.get("categories", []):
-            category_trends.setdefault(cat.get("name"), []).append(
-                {"date": date, "grade": cat.get("grade") if cat.get("grade") is not None else 0}
+        grade_trends.append({"date": date, "grade": _shown_grade(s)})
+        for cat in _cats(s):
+            g = _cat_grade(cat)
+            category_trends.setdefault(str(cat.get("name") or ""), []).append(
+                {"date": date, "grade": g if g is not None else 0}
             )
     return {"overall_trend": grade_trends, "category_trends": category_trends}
 
@@ -346,10 +391,10 @@ def _gpa_payload(calc: SavedCalculation, timezone_str: str) -> dict:
         "id": calc.id,
         "name": calc.name,
         "created_at": format_datetime_for_response(calc.created_at, timezone_str),
-        "overallGPA": results.get("overall_gpa", "0.00"),
-        "majorGPA": results.get("major_gpa", "0.00"),
-        "courses": results.get("courses", []),
-        "majorCourses": results.get("major_courses", [])
+        "overallGPA": json_safe(results.get("overall_gpa", "0.00")),
+        "majorGPA": json_safe(results.get("major_gpa", "0.00")),
+        "courses": json_safe(results.get("courses", [])),
+        "majorCourses": json_safe(results.get("major_courses", []))
     }
 
 
@@ -472,7 +517,7 @@ def get_calculation(
         "name": calculation.name,
         "created_at": format_datetime_for_response(calculation.created_at, get_user_timezone(db, user_id)),
         "raw_data": calculation.raw_data,
-        "results": calculation.results,
+        "results": json_safe(calculation.results),
         "categories": _categories_payload(calculation),
     }
 
@@ -537,6 +582,6 @@ def update_calculation(
         "id": calculation.id,
         "name": calculation.name,
         "raw_data": calculation.raw_data,
-        "results": calculation.results,
+        "results": json_safe(calculation.results),
         "categories": _categories_payload(calculation),
     }
