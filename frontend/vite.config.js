@@ -31,7 +31,11 @@ export default defineConfig(({ mode }) => {
               // even when Vite had to fall back to another port. Dev only.
               if (proxyReq.getHeader("origin")) proxyReq.setHeader("Origin", "http://localhost:5173");
               const ip = req.socket?.remoteAddress?.replace(/^::ffff:/, "");
-              if (ip) proxyReq.setHeader("X-GF-Client-IP", ip);
+              if (ip) {
+                proxyReq.setHeader("X-GF-Client-IP", ip);
+                // production (vercel.json routes) has Vercel set X-Real-IP instead; send both
+                proxyReq.setHeader("X-Real-IP", ip);
+              }
             });
           },
         },

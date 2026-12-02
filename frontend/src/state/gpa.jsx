@@ -56,9 +56,11 @@ export function GPAProvider({ children }) {
     localStorage.setItem(KEYS.gpaHidden, JSON.stringify(hidden));
   }, [hidden]);
 
-  // Guest draft follows every edit.
+  // Guest draft follows every edit. Never while signed in, and never in the render where
+  // someone just logged out: courses still holds their saved GPA until the effect below
+  // clears it, and loadedFor still names them, so that commit must not write a "guest" draft.
   useEffect(() => {
-    if (authLoading || user) return;
+    if (authLoading || user || loadedFor.current != null) return;
     if (courses.length) localStorage.setItem(KEYS.gpaDraft, JSON.stringify({ courses }));
     else localStorage.removeItem(KEYS.gpaDraft);
   }, [courses, user, authLoading]);
