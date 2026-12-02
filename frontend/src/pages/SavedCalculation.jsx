@@ -13,6 +13,7 @@ import { KEYS } from "../state/storage";
 import { api } from "../lib/api";
 import { buildSavePayload, buildUpdatePayload, hydrate } from "../lib/calculation";
 import { shortDate } from "../lib/format";
+import NotFound from "./NotFound";
 import "./calculator.css";
 import "./saved.css";
 
@@ -214,7 +215,7 @@ export default function SavedCalculation() {
       .catch((e) => {
         if (!alive) return;
         if (e.status === 401) forget();
-        setRes({ id, calc: null, error: e.status === 404 ? "This calculation doesn't exist, or it isn't yours." : e.message });
+        setRes({ id, calc: null, error: e.status === 404 ? 404 : e.message });
       });
     return () => {
       alive = false;
@@ -223,6 +224,7 @@ export default function SavedCalculation() {
 
   const initial = useMemo(() => (calc ? hydrate(calc) : null), [calc]);
 
+  if (error === 404) return <NotFound />;
   if (error)
     return (
       <div className="page container">

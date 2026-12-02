@@ -753,9 +753,8 @@ input[type="checkbox"] {
 .pen-ring path {
   fill: none;
   stroke: var(--pen);
-  stroke-width: 1.6;
+  stroke-width: 2.4;
   stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
 }
 
 /* ---------- Ledger table: the gradebook look, rules instead of boxes ---------- */
