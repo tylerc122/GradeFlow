@@ -3,10 +3,10 @@
 }
 
 .about-title {
-  margin-top: var(--sp-3);
-  font-size: clamp(2.2rem, 1.5rem + 2.6vw, 3.6rem);
-  letter-spacing: -0.045em;
-  line-height: 1.02;
+  font-size: var(--text-display);
+  font-weight: 650;
+  letter-spacing: -0.028em;
+  line-height: 1.04;
   max-width: 16ch;
 }
 

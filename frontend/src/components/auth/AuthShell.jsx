@@ -1,6 +1,4 @@
 import { motion, useReducedMotion } from "motion/react";
-import { Link } from "react-router";
-import { LogoMark } from "../ui/Logo";
 import "./auth.css";
 
 export function GoogleButton({ onClick, children = "Continue with Google" }) {
@@ -23,13 +21,10 @@ export default function AuthShell({ title, sub, children, foot }) {
     <div className="auth">
       <motion.div
         className="auth-card"
-        initial={{ opacity: 0, y: reduce ? 0 : 10, scale: reduce ? 1 : 0.99 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+        initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
       >
-        <Link to="/" className="auth-mark" aria-label="GradeFlow home">
-          <LogoMark size={36} />
-        </Link>
         <h1 className="auth-title">{title}</h1>
         {sub && <p className="auth-sub">{sub}</p>}
         {children}

@@ -226,3 +226,19 @@ button {
     animation: none !important;
   }
 }
+
+.not-found .page-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.nf-ring {
+  font-size: 0.8em;
+}
+
+.nf-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-6);
+}
