@@ -68,6 +68,7 @@ function Title({ name, onRename }) {
 function Editor({ calc, onSaved }) {
   const { state } = useCalc();
   const toast = useToast();
+  const { verify } = useAuth();
   const nav = useNavigate();
   const [baseline, setBaseline] = useState(() => snapshot(state));
   const [name, setName] = useState(calc.name);
@@ -79,6 +80,7 @@ function Editor({ calc, onSaved }) {
   const save = useCallback(async () => {
     setSaving(true);
     try {
+      if (!(await verify())) return false;
       await api(`/api/grades/${calc.id}`, { method: "PUT", json: buildUpdatePayload({ ...calc, name }, state) });
       setBaseline(snapshot(state));
       onSaved({ ...calc, name });
@@ -90,11 +92,12 @@ function Editor({ calc, onSaved }) {
     } finally {
       setSaving(false);
     }
-  }, [calc, name, state, onSaved, toast]);
+  }, [calc, name, state, onSaved, toast, verify]);
 
   const saveCopy = async (copyName) => {
     setCopying(true);
     try {
+      if (!(await verify())) return;
       const r = await api("/api/grades/save", { method: "POST", json: buildSavePayload(copyName, state) });
       setCopyOpen(false);
       toast("Saved a copy", { tone: "good", action: { label: "Open", onClick: () => nav(`/grades/${r.id}`) } });

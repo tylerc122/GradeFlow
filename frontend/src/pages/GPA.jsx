@@ -94,7 +94,7 @@ function Stat({ label, value, sub, hidden }) {
 
 export default function GPA() {
   const g = useGPA();
-  const { user } = useAuth();
+  const { user, verify } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
   const listRef = useRef(null);
@@ -114,6 +114,7 @@ export default function GPA() {
       return;
     }
     try {
+      if (!(await verify())) return;
       await g.save();
       toast("GPA saved", { tone: "good" });
     } catch (e) {

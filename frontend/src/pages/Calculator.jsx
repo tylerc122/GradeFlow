@@ -12,6 +12,7 @@ import Button from "../components/ui/Button";
 import Dialog from "../components/ui/Dialog";
 import { useCalc } from "../state/calculator";
 import { useToast } from "../state/toast";
+import { useAuth } from "../state/auth";
 import { api } from "../lib/api";
 import { buildSavePayload } from "../lib/calculation";
 import { validateCategories } from "../lib/grades";
@@ -41,6 +42,7 @@ export default function Calculator() {
   const calc = useCalc();
   const { state, patch, step, setStep, parsed, setParsed, uncategorized, setUncategorized } = calc;
   const toast = useToast();
+  const { verify } = useAuth();
   const nav = useNavigate();
   const reduce = useReducedMotion();
   const [error, setError] = useState(null);
@@ -157,6 +159,8 @@ export default function Calculator() {
   const save = async (name) => {
     setSaving(true);
     try {
+      // a stale tab from someone who since logged out must not save their draft into this account
+      if (!(await verify())) return;
       const r = await api("/api/grades/save", { method: "POST", json: buildSavePayload(name, state) });
       setSaveOpen(false);
       toast("Saved to your grades", { tone: "good", action: { label: "View", onClick: () => nav(`/grades/${r.id}`) } });
