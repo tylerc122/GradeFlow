@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, ArrowUpRight, Eye, EyeOff, LogOut, Plus } from "lucide-react";
+import { Eye, EyeOff, LogOut, Plus } from "lucide-react";
 import Button from "../components/ui/Button";
 import Dialog from "../components/ui/Dialog";
 import AnimatedNumber from "../components/ui/AnimatedNumber";
 import TrendChart from "../components/dash/TrendChart";
 import { api } from "../lib/api";
-import { assignmentCount, parseDate, relativeDate, savedGrade, shortDate } from "../lib/format";
-import { gpaToLetter } from "../lib/grades";
+import { parseDate, shortDate, savedGrade } from "../lib/format";
+import PenRing from "../components/ui/PenRing";
+import { gpaToLetter, percentageToLetter } from "../lib/grades";
 import { useAuth } from "../state/auth";
 import { useGPA } from "../state/gpa";
 import { useToast } from "../state/toast";
@@ -16,21 +16,6 @@ import "./dashboard.css";
 import "./saved.css";
 
 const PHRASE = "DELETE MY ACCOUNT";
-const ease = [0.23, 1, 0.32, 1];
-
-function Section({ children, className = "", i = 0 }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.section
-      className={className}
-      initial={{ opacity: 0, y: reduce ? 0 : 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease, delay: i * 0.06 }}
-    >
-      {children}
-    </motion.section>
-  );
-}
 
 function GpaBlock() {
   const g = useGPA();
@@ -53,15 +38,15 @@ function GpaBlock() {
     );
   };
   return (
-    <div className="dash-card panel">
-      <div className="dash-card-head">
-        <h2>GPA</h2>
-        <Link to="/gpa" className="dash-more">
-          {s ? "Edit" : "Set up"} <ArrowRight aria-hidden />
+    <section className="dash-block" aria-labelledby="dash-gpa">
+      <div className="dash-block-head">
+        <h2 id="dash-gpa">GPA</h2>
+        <Link to="/gpa" className="dash-more" viewTransition>
+          {s ? "Edit" : "Set up"}
         </Link>
       </div>
       {g.loading ? (
-        <span className="skeleton" style={{ display: "block", height: 80 }} />
+        <span className="skeleton dash-gpa-skel" />
       ) : s ? (
         <>
           {row("overall", "Overall")}
@@ -71,7 +56,7 @@ function GpaBlock() {
       ) : (
         <p className="muted dash-empty-text">Add your courses once and your overall and major GPA live here.</p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -109,9 +94,9 @@ function DeleteAccount() {
       <div className="danger-zone">
         <div>
           <h3>Delete account</h3>
-          <p className="muted">Removes your account, every saved calculation, and your GPA. This can't be undone.</p>
+          <p className="muted">Removes your account, every saved calculation, and your GPA. There's no undo.</p>
         </div>
-        <Button variant="secondary" className="danger-btn" onClick={() => setOpen(true)}>
+        <Button variant="ghost" className="danger-btn" onClick={() => setOpen(true)}>
           Delete account
         </Button>
       </div>
@@ -174,23 +159,24 @@ export default function Dashboard() {
     const pct = sorted.filter((c) => !savedGrade(c).points && savedGrade(c).value != null);
     const avg = pct.length ? pct.reduce((s, c) => s + savedGrade(c).value, 0) / pct.length : null;
     return {
-      recent: sorted.slice(0, 4),
-      latest: pct[0] ? savedGrade(pct[0]).value : null,
-      latestName: pct[0]?.name,
+      recent: sorted.slice(0, 6),
+      more: Math.max(0, sorted.length - 6),
       avg,
-      assignments: list.reduce((n, c) => n + assignmentCount(c), 0),
       trend: [...pct].reverse().map((c) => ({ grade: savedGrade(c).value, date: c.created_at, name: c.name })),
     };
   }, [list]);
 
-  const first = (user?.name || "").trim().split(/\s+/)[0];
+  const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
   return (
     <div className="page container dash">
       <header className="page-head">
         <div>
-          <h1 className="page-title">{first ? `Hey, ${first}` : "Dashboard"}</h1>
-          <p className="page-sub">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
+          <h1 className="page-title">Report card</h1>
+          <p className="page-sub">
+            {user?.name ? `${user.name}, as of ` : "As of "}
+            {today}.
+          </p>
         </div>
         <Button variant="primary" icon={Plus} to="/calculator">
           New calculation
@@ -203,92 +189,114 @@ export default function Dashboard() {
         </p>
       )}
 
-      <Section className="dash-stats" i={0}>
-        <div className="dash-stat">
-          <span className="dash-stat-label">Latest grade</span>
-          <span className="dash-stat-val">{data ? <AnimatedNumber value={data.latest} decimals={1} suffix="%" /> : <span className="skeleton dash-skel" />}</span>
-          <span className="faint dash-stat-sub">{data?.latestName || "Nothing saved yet"}</span>
-        </div>
-        <div className="dash-stat">
-          <span className="dash-stat-label">Average</span>
-          <span className="dash-stat-val">{data ? <AnimatedNumber value={data.avg} decimals={1} suffix="%" /> : <span className="skeleton dash-skel" />}</span>
-          <span className="faint dash-stat-sub">Across saved classes</span>
-        </div>
-        <div className="dash-stat">
-          <span className="dash-stat-label">Saved</span>
-          <span className="dash-stat-val">{data ? <AnimatedNumber value={list.length} decimals={0} /> : <span className="skeleton dash-skel" />}</span>
-          <span className="faint dash-stat-sub tnum">{data ? `${data.assignments} assignments tracked` : ""}</span>
-        </div>
-      </Section>
-
       <div className="dash-grid">
-        <Section className="dash-card panel dash-trend" i={1}>
-          <div className="dash-card-head">
-            <h2>Grades over time</h2>
-          </div>
-          {data && data.trend.length >= 2 ? (
-            <TrendChart points={data.trend} />
-          ) : (
-            <p className="muted dash-empty-text">{data ? "Save a couple of calculations and you'll see the trend here." : ""}</p>
-          )}
-        </Section>
-
-        <Section i={2}>
-          <GpaBlock />
-        </Section>
-
-        <Section className="dash-card panel dash-recent" i={3}>
-          <div className="dash-card-head">
-            <h2>Recent</h2>
-            <Link to="/grades" className="dash-more">
-              All saved <ArrowRight aria-hidden />
+        <section className="dash-block dash-classes" aria-labelledby="dash-classes">
+          <div className="dash-block-head">
+            <h2 id="dash-classes">Classes</h2>
+            <Link to="/grades" className="dash-more" viewTransition>
+              All saved
             </Link>
           </div>
-          {data && data.recent.length === 0 && <p className="muted dash-empty-text">Your saved calculations will show up here.</p>}
-          <ul className="dash-recent-list">
-            {data?.recent.map((c) => {
-              const g = savedGrade(c);
-              return (
-                <li key={c.id}>
-                  <Link to={`/grades/${c.id}`} className="dash-recent-row">
-                    <span className="dash-recent-name">
-                      <span>{c.name}</span>
-                      <span className="faint">{relativeDate(c.created_at)}</span>
-                    </span>
-                    <span className="saved-grade tnum" data-tone={g.tone}>
+          <table className="ledger dash-table">
+            <thead>
+              <tr>
+                <th scope="col">Class</th>
+                <th scope="col" className="dash-col-date">
+                  Saved
+                </th>
+                <th scope="col" className="num">
+                  Grade
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {!data &&
+                [0, 1, 2].map((i) => (
+                  <tr key={i} aria-hidden>
+                    <td>
+                      <span className="skeleton dash-skel-name" />
+                    </td>
+                    <td className="dash-col-date">
+                      <span className="skeleton dash-skel-date" />
+                    </td>
+                    <td className="num">
+                      <span className="skeleton dash-skel-grade" />
+                    </td>
+                  </tr>
+                ))}
+              {data?.recent.map((c) => {
+                const g = savedGrade(c);
+                return (
+                  <tr key={c.id}>
+                    <th scope="row">
+                      <Link to={`/grades/${c.id}`} className="dash-class" state={{ preview: c }} viewTransition>
+                        {c.name}
+                      </Link>
+                    </th>
+                    <td className="dash-col-date faint">{shortDate(c.created_at)}</td>
+                    <td className="num dash-grade" data-tone={g.tone}>
                       {g.text}
-                    </span>
-                    <ArrowUpRight className="saved-go" aria-hidden />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
-
-        <Section className="dash-card panel dash-account" i={4}>
-          <div className="dash-card-head">
-            <h2>Account</h2>
-          </div>
-          <div className="dash-account-row">
-            {user?.profile_picture ? (
-              <img src={user.profile_picture} alt="" className="dash-avatar" referrerPolicy="no-referrer" width={40} height={40} />
-            ) : (
-              <span className="dash-avatar dash-avatar-fallback" aria-hidden>
-                {(user?.name || user?.email || "?").charAt(0).toUpperCase()}
-              </span>
+                      <span className="dash-letter">{g.letter}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {data && data.recent.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="dash-empty-row muted">
+                    Nothing saved yet. Work out a class and hit Save, it shows up here.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+            {data && data.avg != null && (
+              <tfoot>
+                <tr>
+                  <th scope="row">Average{data.more ? ` (of all ${list.length})` : ""}</th>
+                  <td className="dash-col-date" />
+                  <td className="num dash-avg">
+                    <AnimatedNumber value={data.avg} decimals={1} suffix="%" />
+                    <PenRing className="dash-avg-letter">{percentageToLetter(data.avg)}</PenRing>
+                  </td>
+                </tr>
+              </tfoot>
             )}
-            <div className="dash-account-id">
-              <strong>{user?.name}</strong>
-              <span className="faint">{user?.email}</span>
+          </table>
+        </section>
+
+        <div className="dash-side">
+          <GpaBlock />
+
+          <section className="dash-block" aria-labelledby="dash-trend">
+            <div className="dash-block-head">
+              <h2 id="dash-trend">Over time</h2>
             </div>
-            <Button variant="ghost" icon={LogOut} onClick={logout}>
-              Log out
-            </Button>
-          </div>
-          <DeleteAccount />
-        </Section>
+            {data && data.trend.length >= 2 ? (
+              <TrendChart points={data.trend} />
+            ) : (
+              <p className="muted dash-empty-text">
+                {data ? "Save a couple of classes and the line shows up here." : "\u00a0"}
+              </p>
+            )}
+          </section>
+        </div>
       </div>
+
+      <section className="dash-account" aria-labelledby="dash-account">
+        <h2 id="dash-account" className="visually-hidden">
+          Account
+        </h2>
+        <div className="dash-account-row">
+          <div className="dash-account-id">
+            <strong>{user?.name}</strong>
+            <span className="faint">{user?.email}</span>
+          </div>
+          <Button variant="ghost" icon={LogOut} onClick={logout}>
+            Log out
+          </Button>
+        </div>
+        <DeleteAccount />
+      </section>
     </div>
   );
 }
