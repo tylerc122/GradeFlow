@@ -214,6 +214,37 @@ check "disabled user's session dead" 401 $(c jb 10.0.13.2 GET /api/auth/me)
 echo "update users set is_active = true where email='$EB'" | ${GF_SSH:?ssh wrapper for cygnus} 'cd ~/apps/gradeflow-dev/deploy && docker compose -f docker-compose.yml -f docker-compose.dev.yml exec -T db psql -U postgres -d gradeflow -qtA' >/dev/null
 check "re-enabled, session back" 200 $(c jb 10.0.13.2 GET /api/auth/me)
 
+echo "== round 2: ipv6 /64, x-real-ip, origin null, google POST, numbers"
+# r JAR XREALIP METHOD PATH [curl args...]: like c but names the visitor in X-Real-IP (as Vercel does)
+r() { local jar=$1 ip=$2 m=$3 p=$4; shift 4
+  curl -s -o $T/body -D $T/h -w '%{http_code}' -X $m -b $T/$jar -c $T/$jar \
+    -H "X-GF-Proxy-Secret: $S" -H "X-Real-IP: $ip" -H "Origin: $O" "$@" "$B$p"; }
+P6="2001:db8:$(printf %x $((RUN % 65536))):"
+codes=""; for i in $(seq 21); do codes="$codes $(r jx "${P6}1::$(printf %x $i)" POST /api/auth/login $J -d "{\"email\":\"v6-$i-$RUN@example.com\",\"password\":\"wrong-pass\"}")"; done
+echo "     21 logins, one /64, new interface id each:$codes"
+check "rotating ipv6 in one /64 is limited" 429 $(r jx "${P6}1::ffff" POST /api/auth/login $J -d "{\"email\":\"v6-$RUN@example.com\",\"password\":\"wrong-pass\"}")
+check "next /64 isn't" 401 $(r jx "${P6}2::1" POST /api/auth/login $J -d "{\"email\":\"v6-$RUN@example.com\",\"password\":\"wrong-pass\"}")
+check "x-real-ip without secret -> 403" 403 $(curl -s -o /dev/null -w '%{http_code}' -H "X-Real-IP: 1.2.3.4" $B/api/auth/me)
+check "Origin null + good referer -> 403" 403 $(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-GF-Proxy-Secret: $S" -H 'Origin: null' -H "Referer: $O/calculator" $B/api/auth/logout)
+check "no Origin + good referer passes csrf" 401 $(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-GF-Proxy-Secret: $S" -H "Referer: $O/calculator" $B/api/auth/logout)
+check "google login POST" 303 $(r jg2 10.0.14.1 POST /api/auth/google/login -H 'Content-Type: application/x-www-form-urlencoded' --data 'timezone=America%2FDenver')
+grep -i '^location:' $T/h | grep -q 'https://accounts.google.com/'; check "google POST -> google" 0 $?
+check "google login POST from evil origin" 403 $(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-GF-Proxy-Secret: $S" -H 'Origin: https://evil.example' $B/api/auth/google/login)
+EC="gf-test-c-$RUN@example.com"   # A already spent its write budget above
+check "register C for round 2" 200 $(r jr 10.0.14.2 POST /api/auth/register $J -d "{\"email\":\"$EC\",\"password\":\"$PW\",\"name\":\"C\"}")
+check "save for round 2" 200 $(r jr 10.0.14.2 POST /api/grades/save $J -d "$SAVE")
+CR=$(sed -E 's/.*"id":([0-9]+).*/\1/' $T/body)
+check "gpa for round 2" 200 $(r jr 10.0.14.2 POST /api/grades/gpa/save $J -d "$GPA")
+GR=$(sed -E 's/.*"id":([0-9]+).*/\1/' $T/body)
+check "put results nan" 400 $(r jr 10.0.14.2 PUT /api/grades/$CR $J -d '{"results":{"overall_grade":"nan"}}')
+check "put results 1e309" 400 $(r jr 10.0.14.2 PUT /api/grades/$CR $J -d '{"results":{"overall_grade":"1e309"}}')
+check "put results 1e300" 400 $(r jr 10.0.14.2 PUT /api/grades/$CR $J -d '{"results":{"overall_grade":1e300}}')
+check "put results ok" 200 $(r jr 10.0.14.2 PUT /api/grades/$CR $J -d '{"results":{"overall_grade":88}}')
+check "put gpa id on grade route" 404 $(r jr 10.0.14.2 PUT /api/grades/$GR $J -d '{"name":"x"}')
+check "put grade id on gpa route" 404 $(r jr 10.0.14.2 PUT /api/grades/gpa/$CR $J -d "$GPA")
+check "dash stats still 200" 200 $(r jr 10.0.14.2 GET /api/grades/dashboard/stats)
+check "delete C" 200 $(r jr 10.0.14.2 DELETE /api/users/me)
+
 echo "== delete account"
 check "delete B" 200 $(c jb 10.0.9.1 DELETE /api/users/me $J -d '{"feedback":"test"}')
 check "B gone" 401 $(c jb 10.0.9.1 GET /api/auth/me)
