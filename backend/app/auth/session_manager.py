@@ -14,7 +14,7 @@ import logging
 import secrets
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..database.database import get_db
-from ..database.models import UserSession
+from ..database.models import User, UserSession
 
 log = logging.getLogger("gradeflow.auth")
 
@@ -61,55 +61,81 @@ def client_ip(request: Request) -> str:
 
 
 class RateLimiter:
-    """Sliding-window limiter kept in memory."""
+    """
+    Sliding-window limiter kept in memory (the API is one process, see the Dockerfile).
 
-    MAX_KEYS = 50_000  # hard cap so a flood of spoofed keys can't eat memory
+    Bounded two ways so attacker-chosen keys can't eat memory or wipe everyone's state:
+    each key keeps at most `max_requests` timestamps, and past MAX_KEYS the least recently
+    used keys are evicted one at a time (an active lockout keeps getting touched, so it stays).
+    """
 
-    def __init__(self):
-        self._hits: dict[str, deque] = {}
+    MAX_KEYS = 50_000
+
+    def __init__(self, max_keys: int = MAX_KEYS):
+        self.max_keys = max_keys
+        self._hits: "OrderedDict[str, deque]" = OrderedDict()
         self._lock = threading.Lock()
-        self._last_sweep = time.monotonic()
 
-    def _sweep(self, now: float, horizon: float = 3600):
-        if now - self._last_sweep < 60 and len(self._hits) < self.MAX_KEYS:
-            return
-        self._last_sweep = now
-        for key in [k for k, q in self._hits.items() if not q or now - q[-1] > horizon]:
-            del self._hits[key]
-        if len(self._hits) >= self.MAX_KEYS:
-            self._hits.clear()
+    def _queue(self, key: str, cap: int, create: bool) -> Optional[deque]:
+        q = self._hits.get(key)
+        if q is None:
+            if not create:
+                return None
+            q = deque(maxlen=max(1, cap))
+            self._hits[key] = q
+            while len(self._hits) > self.max_keys:
+                self._hits.popitem(last=False)
+        else:
+            if q.maxlen is not None and q.maxlen < cap:
+                q = deque(q, maxlen=cap)
+                self._hits[key] = q
+            self._hits.move_to_end(key)
+        return q
+
+    @staticmethod
+    def _trim(q: deque, now: float, period: float):
+        while q and now - q[0] > period:
+            q.popleft()
 
     def hit(self, key: str, max_requests: int, period: int) -> bool:
-        """Record a hit. Returns True if the key is now over its limit."""
+        """Record a hit. Returns True (and doesn't record) if the key is already at its limit."""
         now = time.monotonic()
         with self._lock:
-            self._sweep(now)
-            q = self._hits.setdefault(key, deque())
-            while q and now - q[0] > period:
-                q.popleft()
+            q = self._queue(key, max_requests, create=True)
+            self._trim(q, now, period)
             if len(q) >= max_requests:
                 return True
             q.append(now)
             return False
 
+    def record(self, key: str, period: int, cap: int):
+        """Record an event without a limit check (failure counters). Keeps at most `cap` of them."""
+        now = time.monotonic()
+        with self._lock:
+            q = self._queue(key, cap, create=True)
+            self._trim(q, now, period)
+            q.append(now)
+
     def count(self, key: str, period: int) -> int:
         now = time.monotonic()
         with self._lock:
-            q = self._hits.get(key)
-            if not q:
+            q = self._queue(key, 1, create=False)
+            if q is None:
                 return 0
-            while q and now - q[0] > period:
-                q.popleft()
+            self._trim(q, now, period)
             return len(q)
 
     def reset(self, key: str):
         with self._lock:
             self._hits.pop(key, None)
 
+    def __len__(self):
+        return len(self._hits)
+
     def limit_request(self, request: Request, max_requests: int = 100, period: int = 60, bucket: str = "global"):
         """Raise 429 when the client IP is over the limit for this bucket."""
         if self.hit(f"{bucket}:{client_ip(request)}", max_requests, period):
-            raise HTTPException(status_code=429, detail="Too many requests")
+            raise HTTPException(status_code=429, detail="Too many requests", headers={"Retry-After": str(period)})
         return True
 
 
@@ -156,10 +182,17 @@ class SessionManager:
         token = request.cookies.get(self.cookie_name)
         if not token or len(token) > 128:
             return None
-        row = db.query(UserSession).filter(
-            UserSession.token_hash == _hash_token(token),
-            UserSession.expires_at > datetime.utcnow(),
-        ).first()
+        # disabled accounts lose their sessions right away, not when the cookie expires
+        row = (
+            db.query(UserSession.user_id)
+            .join(User, User.id == UserSession.user_id)
+            .filter(
+                UserSession.token_hash == _hash_token(token),
+                UserSession.expires_at > datetime.utcnow(),
+                User.is_active.isnot(False),
+            )
+            .first()
+        )
         return row.user_id if row else None
 
     def end_session(self, request: Request, response: Response, db: Session):

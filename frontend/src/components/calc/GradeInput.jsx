@@ -32,7 +32,7 @@ function PasteInput({ value, onChange, error }) {
           aria-invalid={!!error || undefined}
           aria-describedby={`${id}-hint`}
           onChange={(e) => onChange(e.target.value)}
-          maxLength={200000}
+          maxLength={50000}
         />
         <div className="paste-meta" id={`${id}-hint`}>
           <span className="hint">{lines ? `${lines} lines pasted` : "Nothing pasted yet"}</span>

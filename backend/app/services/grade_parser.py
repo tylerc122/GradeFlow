@@ -4,10 +4,13 @@ Attempts to use category_matcher first, using rule based regex patterns.
 If that fails, uses OpenAI to categorize.
 """
 
+import asyncio
 import logging
 import math
 import time
 from typing import List, Optional
+
+from starlette.concurrency import run_in_threadpool
 from ..models.grade_models import Assignment
 from .category_matcher import CategoryMatcher
 from .shared_services import openai_categorizer
@@ -21,10 +24,30 @@ MAX_LINE_CHARS = 500
 MAX_ASSIGNMENTS = 1000
 MAX_OPENAI_BATCHES = 20
 OPENAI_DEADLINE_SECONDS = 30
+# CPU-bound parses allowed at once. The API is one process, so more would just queue on the GIL;
+# past this a request gets a 503 right away instead of piling up behind the others.
+MAX_CONCURRENT_PARSES = 2
+_parse_slots = asyncio.Semaphore(MAX_CONCURRENT_PARSES)
+
+
+class ParserBusy(Exception):
+    """Every parse slot is taken."""
+
 
 async def parse_blackboard_grades(raw_text: str, available_categories: Optional[List[str]] = None) -> list[Assignment]:
+    # the regex scan and rule matching run in a worker thread so they never stall the event
+    # loop (every other request), and only a couple at a time
+    if _parse_slots.locked():
+        raise ParserBusy()
+    async with _parse_slots:
+        assignments, pending_assignments, category_matcher = await run_in_threadpool(
+            _parse_and_match, raw_text, available_categories
+        )
+    return await _categorize_pending(assignments, pending_assignments, category_matcher, available_categories)
+
+
+def _parse_and_match(raw_text: str, available_categories: Optional[List[str]]):
     assignments = []
-    pending_openai = []  # Store assignments that need OpenAI categorization
     
     # Initialize categorizers
     category_matcher = CategoryMatcher(available_categories=available_categories)
@@ -128,6 +151,10 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
             assignment.match_reasons = category_match.match_reasons
             assignments.append(assignment)
 
+    return assignments, pending_assignments, category_matcher
+
+
+async def _categorize_pending(assignments, pending_assignments, category_matcher, available_categories):
     # Process pending assignments with OpenAI in batches
     if pending_assignments:
         batch_size = 5

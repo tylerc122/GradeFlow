@@ -31,6 +31,10 @@ class SavedCalculation(Base):
     raw_data = Column(String)
     results = Column(JSON)  # Store the complete calculation results
     created_at = Column(DateTime, default=datetime.utcnow)
+    # "grade" or "gpa", so counts and lists filter in SQL instead of loading every row
+    calc_type = Column(String(16), nullable=False, default="grade", server_default="grade")
+    # small bounded view (overall grade, counts, per-category grades) for lists and stats
+    summary = Column(JSON, nullable=True)
     
     # Relationships
     user = relationship("User", back_populates="calculations")

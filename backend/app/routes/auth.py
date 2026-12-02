@@ -2,14 +2,16 @@
 Controls authentication routes.
 """
 import logging
+import time
 from typing import Optional
 from urllib.parse import quote
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr
+from sqlalchemy import func
 from sqlalchemy.orm import Session
-from starlette.responses import RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse
 
 from .. import config
 from ..auth.session_manager import session_manager, client_ip, BCRYPT_MAX_BYTES
@@ -37,6 +39,15 @@ MIN_PASSWORD_LEN = 8
 MAX_NAME_LEN = 100
 MAX_EMAIL_LEN = 254
 LOGIN_FAIL_WINDOW = 15 * 60
+GOOGLE_ONLY_DETAIL = "This account signs in with Google. Use Continue with Google instead."
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def find_user_by_email(db: Session, email: str) -> Optional[User]:
+    return db.query(User).filter(func.lower(User.email) == normalize_email(email)).first()
 
 
 class UserCreate(BaseModel):
@@ -81,12 +92,13 @@ def register(
     if len(user_data.password.encode("utf-8")) > BCRYPT_MAX_BYTES:
         raise HTTPException(status_code=400, detail="Password is too long (72 bytes max)")
 
-    # Check if user exists
-    if db.query(User).filter(User.email == user_data.email).first():
+    # Check if user exists (emails are compared and stored lowercase)
+    email = normalize_email(user_data.email)
+    if find_user_by_email(db, email):
         raise HTTPException(status_code=400, detail="Email already registered")
 
     db_user = User(
-        email=user_data.email,
+        email=email,
         name=name,
         hashed_password=session_manager.hash_password(user_data.password),
         timezone=clean_timezone(user_data.timezone),
@@ -105,23 +117,39 @@ def login(
     request: Request,
     db: Session = Depends(get_db)
 ):
-    # per-IP limit, plus a per-account limit on failures (all site traffic may come
-    # through a handful of Vercel IPs, so the per-account one is what stops guessing)
-    session_manager.rate_limiter.limit_request(
-        request, max_requests=config.RATE_LIMIT_LOGIN, period=60, bucket="login"
-    )
-    email_key = f"loginfail:{user_data.email.lower()}"
-    if session_manager.rate_limiter.count(email_key, LOGIN_FAIL_WINDOW) >= config.RATE_LIMIT_LOGIN_FAILS_PER_EMAIL:
-        raise HTTPException(status_code=429, detail="Too many failed attempts, try again in a few minutes")
+    limiter = session_manager.rate_limiter
+    limiter.limit_request(request, max_requests=config.RATE_LIMIT_LOGIN, period=60, bucket="login")
 
-    user = db.query(User).filter(User.email == user_data.email).first()
+    ip = client_ip(request)
+    email = normalize_email(user_data.email)
+    pair_key = f"loginfail:{email}|{ip}"      # hard lock, only ever this IP's own failures
+    account_key = f"loginfail-any:{email}"    # every IP's failures, only slows things down
+    if limiter.count(pair_key, LOGIN_FAIL_WINDOW) >= config.RATE_LIMIT_LOGIN_FAILS_PER_EMAIL_IP:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed attempts, try again in a few minutes",
+            headers={"Retry-After": str(LOGIN_FAIL_WINDOW)},
+        )
+
+    user = find_user_by_email(db, email)
+    if user and limiter.count(account_key, LOGIN_FAIL_WINDOW) >= config.LOGIN_SLOWDOWN_AFTER_FAILS:
+        # lots of failures on this account from all over: slow every attempt down, never lock
+        time.sleep(config.LOGIN_SLOWDOWN_SECONDS)
+
+    # always one bcrypt check, so a missing account or a Google-only one takes the same time
     ok = session_manager.verify_password(user_data.password, user.hashed_password if user else None)
+    if user and not user.hashed_password and user.is_active is not False:
+        # "code" lets the login page point at the Google button instead of a generic error
+        return JSONResponse({"detail": GOOGLE_ONLY_DETAIL, "code": "google_only"}, status_code=401)
     if not user or not ok or user.is_active is False:
-        session_manager.rate_limiter.hit(email_key, 10**6, LOGIN_FAIL_WINDOW)
-        log.info("failed login from %s", client_ip(request))
+        if user:
+            # counters only exist for real accounts, so made-up emails can't fill the limiter
+            limiter.record(pair_key, LOGIN_FAIL_WINDOW, cap=config.RATE_LIMIT_LOGIN_FAILS_PER_EMAIL_IP)
+            limiter.record(account_key, LOGIN_FAIL_WINDOW, cap=config.LOGIN_SLOWDOWN_AFTER_FAILS)
+        log.info("failed login from %s", ip)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    session_manager.rate_limiter.reset(email_key)
+    limiter.reset(pair_key)
 
     if user_data.timezone:
         tz = clean_timezone(user_data.timezone, default=user.timezone or "UTC")
@@ -177,6 +205,43 @@ def _frontend_redirect(path: str) -> RedirectResponse:
     # FRONTEND_URL comes from config only, path is a validated local path
     return RedirectResponse(url=f"{config.FRONTEND_URL}{path}", status_code=302)
 
+def link_google_user(db: Session, google_id: str, email: str, name: Optional[str],
+                     picture: Optional[str], timezone: str) -> Optional[User]:
+    """
+    The user a verified Google sign-in belongs to, creating or linking as needed (and committing).
+    None means refuse the sign-in: the email's account is already linked to a different Google account.
+    """
+    user = db.query(User).filter(User.google_id == google_id).first()
+    if user:
+        if timezone != "UTC" and user.timezone != timezone:
+            user.timezone = timezone
+            db.commit()
+        return user
+
+    user = find_user_by_email(db, email)
+    if user and user.google_id:
+        # already linked to another Google account (a different sub): never relink it
+        log.warning("google oauth: user %s is linked to a different google account, refusing", user.id)
+        return None
+    if user:
+        # link Google to the existing account with the same (Google-verified) email.
+        # Password signups never verified the address, so whoever registered it first
+        # may not be its owner: Google just proved ownership, so drop the old password
+        # and sign out every existing session. From now on it's a Google sign-in account.
+        session_manager.end_all_sessions(user.id, db)
+        user.hashed_password = None
+        user.google_id = google_id
+        user.profile_picture = picture
+        if not user.timezone or user.timezone == "UTC":
+            user.timezone = timezone
+    else:
+        user = User(email=email, name=name, google_id=google_id, profile_picture=picture, timezone=timezone)
+        db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 @router.get("/google/callback")
 async def google_callback(
     request: Request,
@@ -199,7 +264,7 @@ async def google_callback(
     request.session.clear()
     user_info = token.get("userinfo") or {}
     google_id = user_info.get("sub")
-    email = user_info.get("email")
+    email = normalize_email(user_info.get("email") or "")
     if not google_id or not email or user_info.get("email_verified") is not True or len(email) > MAX_EMAIL_LEN:
         log.warning("google oauth: missing or unverified email")
         return _frontend_redirect(config.FRONTEND_ERROR_PATH)
@@ -210,32 +275,9 @@ async def google_callback(
         picture = None
 
     try:
-        user = db.query(User).filter(User.google_id == google_id).first()
-        if not user:
-            user = db.query(User).filter(User.email == email).first()
-            if user:
-                # link Google to the existing account with the same (Google-verified) email.
-                # There's no email verification on password signups, so someone could have
-                # registered this address first: sign out every existing session when we link.
-                session_manager.end_all_sessions(user.id, db)
-                user.google_id = google_id
-                user.profile_picture = picture
-                if not user.timezone or user.timezone == "UTC":
-                    user.timezone = timezone
-            else:
-                user = User(
-                    email=email,
-                    name=name,
-                    google_id=google_id,
-                    profile_picture=picture,
-                    timezone=timezone,
-                )
-                db.add(user)
-            db.commit()
-            db.refresh(user)
-        elif timezone != "UTC" and user.timezone != timezone:
-            user.timezone = timezone
-            db.commit()
+        user = link_google_user(db, google_id, email, name, picture, timezone)
+        if user is None:
+            return _frontend_redirect(config.FRONTEND_ERROR_PATH)
 
         if user.is_active is False:
             return _frontend_redirect(config.FRONTEND_ERROR_PATH)
