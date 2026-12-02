@@ -33,7 +33,7 @@
 
 .sheet {
   padding-top: var(--sp-5);
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--rule-ink);
 }
 
 .sheet-head {
@@ -178,7 +178,7 @@
 /* ---------- Now yours ---------- */
 .start {
   padding-top: var(--sp-5);
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--rule-ink);
   display: grid;
   gap: var(--sp-3);
 }
@@ -257,7 +257,7 @@
 }
 
 .note:first-child {
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--rule-ink);
 }
 
 .note dt {

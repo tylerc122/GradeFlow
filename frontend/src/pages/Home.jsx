@@ -205,7 +205,7 @@ function StartYours() {
         placeholder="Paste your Grades page here"
         spellCheck={false}
         value={text}
-        maxLength={200000}
+        maxLength={50000}
         onChange={(e) => setText(e.target.value)}
       />
       <div className="start-meta">

@@ -198,3 +198,31 @@ button {
 .page-fallback {
   min-height: 60vh;
 }
+
+/* ---------- Page transitions (View Transitions API, via the router's viewTransition) ---------- */
+.nav {
+  view-transition-name: nav;
+}
+
+.footer {
+  view-transition-name: footer;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-group(nav),
+::view-transition-group(footer) {
+  animation-duration: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

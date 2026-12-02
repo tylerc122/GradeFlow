@@ -77,6 +77,7 @@
   --ink: oklch(0.255 0.028 262);
   --ink-hover: oklch(0.33 0.03 262);
   --on-ink: oklch(0.985 0.004 150);
+  --rule-ink: var(--ink);
 
   /* red pen */
   --pen: oklch(0.545 0.19 27);
@@ -121,6 +122,7 @@
   --ink: oklch(0.935 0.008 230);
   --ink-hover: oklch(0.86 0.01 230);
   --on-ink: oklch(0.2 0.015 258);
+  --rule-ink: oklch(0.62 0.014 245);
 
   --pen: oklch(0.7 0.155 26);
   --pen-soft: oklch(0.3 0.055 26);

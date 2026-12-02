@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoration, useLocation } from "react-router";
-import { MotionConfig, motion, useReducedMotion } from "motion/react";
+import { MotionConfig } from "motion/react";
 import { ThemeProvider } from "./state/theme";
 import { AuthProvider, useAuth } from "./state/auth";
 import { ToastProvider } from "./state/toast";
@@ -43,28 +43,19 @@ function PageFallback() {
 }
 
 function Shell() {
-  const loc = useLocation();
-  const reduce = useReducedMotion();
-  // Group nested routes so /grades/1 -> /grades/2 doesn't re-run the entrance.
-  const key = loc.pathname.split("/").slice(0, 2).join("/");
   return (
     <div className="app">
       <a href="#main" className="skip-link">
         Skip to content
       </a>
       <Navbar />
-      <motion.main
-        id="main"
-        key={key}
-        className="app-main"
-        initial={{ opacity: 0, y: reduce ? 0 : 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
-      >
+      {/* Page changes are view transitions (links pass viewTransition): the old page and the
+          new one crossfade in place while the nav and footer stay put, so nothing blanks out. */}
+      <main id="main" className="app-main">
         <Suspense fallback={<PageFallback />}>
           <Outlet />
         </Suspense>
-      </motion.main>
+      </main>
       <Footer />
       <Toaster />
       <ScrollRestoration />

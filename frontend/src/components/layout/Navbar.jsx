@@ -124,13 +124,13 @@ export default function Navbar() {
   return (
     <header className="nav" data-scrolled={scrolled || sheet}>
       <div className="nav-inner container">
-        <Link to="/" className="nav-brand" aria-label="GradeFlow home">
+        <Link to="/" className="nav-brand" aria-label="GradeFlow home" viewTransition>
           <Logo />
         </Link>
 
         <nav className="nav-links" aria-label="Main">
           {links.map((l) => (
-            <NavLink key={l.to} to={l.to} className="nav-link">
+            <NavLink key={l.to} to={l.to} className="nav-link" viewTransition>
               {({ isActive }) => (
                 <>
                   {isActive && (
@@ -184,7 +184,7 @@ export default function Navbar() {
           >
             <div className="container nav-sheet-inner">
               {links.map((l) => (
-                <NavLink key={l.to} to={l.to} className="nav-sheet-link">
+                <NavLink key={l.to} to={l.to} className="nav-sheet-link" viewTransition>
                   {l.label}
                 </NavLink>
               ))}

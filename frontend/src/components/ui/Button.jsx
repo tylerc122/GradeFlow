@@ -16,7 +16,7 @@ const Button = forwardRef(function Button(
   );
   if (to) {
     return (
-      <Link ref={ref} to={to} className={cls} {...rest}>
+      <Link ref={ref} to={to} className={cls} viewTransition {...rest}>
         {inner}
       </Link>
     );

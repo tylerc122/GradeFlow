@@ -220,18 +220,16 @@ export default function Calculator() {
       <Stepper steps={STEPS} current={step} onJump={go} skipped={state.mode === "manual" ? [2] : []} />
 
       <div className="calc-stage" aria-busy={busy || undefined}>
-        <AnimatePresence mode="wait" initial={false} custom={dir}>
-          <motion.div
-            key={step}
-            custom={dir}
-            initial={{ opacity: 0, x: reduce ? 0 : dir * 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: reduce ? 0 : dir * -10, transition: { duration: 0.12, ease } }}
-            transition={{ duration: 0.26, ease }}
-          >
-            {view}
-          </motion.div>
-        </AnimatePresence>
+        {/* The old step leaves at once and the new one slides in from the side you're going,
+            while the tab underline travels: no blank gap waiting on an exit. */}
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, x: reduce ? 0 : dir * 14 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.24, ease }}
+        >
+          {view}
+        </motion.div>
 
         <AnimatePresence>
           {busy && (

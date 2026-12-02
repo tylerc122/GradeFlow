@@ -7,19 +7,19 @@ export default function Footer() {
       <div className="container footer-inner">
         <p>
           GradeFlow, made by{" "}
-          <Link to="/about" className="footer-link">
+          <Link to="/about" className="footer-link" viewTransition>
             Tyler Collo
           </Link>{" "}
           at GW.
         </p>
         <nav className="footer-links" aria-label="Footer">
-          <Link to="/calculator" className="footer-link">
+          <Link to="/calculator" className="footer-link" viewTransition>
             Calculator
           </Link>
-          <Link to="/gpa" className="footer-link">
+          <Link to="/gpa" className="footer-link" viewTransition>
             GPA
           </Link>
-          <Link to="/about" className="footer-link">
+          <Link to="/about" className="footer-link" viewTransition>
             About
           </Link>
           <a href="https://github.com/tylerc122/GradeFlow" target="_blank" rel="noopener noreferrer" className="footer-link">
