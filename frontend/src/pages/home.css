@@ -69,7 +69,6 @@
   display: grid;
   justify-items: end;
   flex: none;
-  width: 19.5rem;
 }
 
 .sheet-grade-label {
@@ -101,6 +100,7 @@
 .sheet-grade-letter {
   font-size: var(--text-2xl);
   width: 2.6em;
+  margin-right: 0.35em;
 }
 
 .sheet-table {
@@ -326,6 +326,7 @@
   }
   .sheet-grade-num {
     text-align: left;
+    min-width: 0;
   }
   .sheet-col-w {
     width: 3.75rem;
