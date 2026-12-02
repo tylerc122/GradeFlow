@@ -242,3 +242,47 @@
 .calc-head-actions {
   align-items: center;
 }
+
+/* ---------- Saved calculation skeleton (sizes match the real editor) ---------- */
+.skel-title {
+  display: inline-block;
+  width: min(20rem, 70vw);
+  height: 0.8em;
+  vertical-align: middle;
+}
+
+.skel-line {
+  display: inline-block;
+  width: 9rem;
+  height: 14px;
+  vertical-align: middle;
+}
+
+.summary-skel {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+  min-height: 390px; /* measured: the real summary with what-if off */
+}
+
+.skel-label {
+  width: 6rem;
+  height: 12px;
+}
+
+.skel-figure {
+  width: 14rem;
+  height: 56px;
+}
+
+/* measured: 2px rule + 79px header + 2px bar + 4px gap, then 44px per assignment row */
+.cat-skel {
+  padding-top: var(--sp-4);
+  min-height: calc(87px + var(--rows) * 44px);
+}
+
+@media (max-width: 560px) {
+  .cat-skel {
+    min-height: calc(80px + var(--rows) * 44px);
+  }
+}
