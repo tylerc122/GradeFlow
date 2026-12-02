@@ -8,8 +8,12 @@ import { api } from "../lib/api";
 import { letterGradeToPoints } from "../lib/grades";
 import { useAuth } from "./auth";
 import { KEYS, readJSON } from "./storage";
+import { hint, remember } from "../lib/hints";
 
 const GPAContext = createContext(null);
+
+// Layout hint only: how many rows the saved GPA had, so its skeleton is the same height.
+export const rowHint = () => Math.min(Math.max(hint("gpaRows", 4), 1), 12);
 
 let seq = 0;
 export const newCourse = (c = {}) => ({
@@ -70,6 +74,7 @@ export function GPAProvider({ children }) {
     const list = await api("/api/grades/gpa/saved?limit=1");
     const latest = [...(list || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
     setSaved(latest);
+    remember("gpaRows", (latest?.courses || []).length || 4);
     return latest;
   }, []);
 

@@ -6,8 +6,8 @@ import AnimatedNumber from "../components/ui/AnimatedNumber";
 import Button from "../components/ui/Button";
 import PenRing from "../components/ui/PenRing";
 import Dialog from "../components/ui/Dialog";
-import { useAuth } from "../state/auth";
-import { useGPA } from "../state/gpa";
+import { useAuth, wasSignedIn } from "../state/auth";
+import { rowHint, useGPA } from "../state/gpa";
 import { useToast } from "../state/toast";
 import { LETTERS, LETTER_GRADES, gpaToLetter } from "../lib/grades";
 import { shortDate } from "../lib/format";
@@ -95,7 +95,9 @@ function Stat({ label, value, sub, hidden }) {
 
 export default function GPA() {
   const g = useGPA();
-  const { user, verify } = useAuth();
+  const { user, verify, loading: authLoading } = useAuth();
+  // Until we know whose GPA this is, hold the rows it will most likely have (same count as last time).
+  const pending = g.loading || (authLoading && wasSignedIn());
   const toast = useToast();
   const nav = useNavigate();
   const listRef = useRef(null);
@@ -136,7 +138,7 @@ export default function GPA() {
 
       <div className="gpa-layout">
         <section className="gpa-courses" aria-label="Courses">
-          {g.courses.length > 0 && (
+          {(g.courses.length > 0 || pending) && (
             <div className="course course-head" aria-hidden>
               <span>Course</span>
               <span>Credits</span>
@@ -152,7 +154,20 @@ export default function GPA() {
               ))}
             </AnimatePresence>
           </ul>
-          {g.courses.length === 0 && !g.loading && (
+          {pending && (
+            <ul className="course-list" aria-busy="true" aria-label="Loading your saved GPA">
+              {Array.from({ length: rowHint() }, (_, i) => (
+                <li key={i} className="course course-skel" aria-hidden>
+                  <span className="skeleton" />
+                  <span className="skeleton" />
+                  <span className="skeleton" />
+                  <span className="skeleton" />
+                  <span />
+                </li>
+              ))}
+            </ul>
+          )}
+          {g.courses.length === 0 && !pending && (
             <div className="gpa-empty">
               <p className="muted">No courses yet. Add your first one, or start with a few blank rows.</p>
               <Button
@@ -166,7 +181,6 @@ export default function GPA() {
               </Button>
             </div>
           )}
-          {g.loading && <div className="gpa-empty faint">Loading your saved GPA…</div>}
           <div className="gpa-courses-foot">
             <Button variant="ghost" icon={Plus} onClick={add}>
               Add course

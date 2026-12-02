@@ -220,3 +220,16 @@
     grid-column: 2 / -1;
   }
 }
+
+/* skeleton rows: same grid and height as a real course row (32px controls + 6px padding) */
+.course-skel {
+  min-height: 45px;
+}
+
+.course-skel .skeleton {
+  height: 14px;
+}
+
+.course-skel .skeleton:nth-child(1) {
+  width: 55%;
+}
