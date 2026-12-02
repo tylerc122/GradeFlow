@@ -42,8 +42,8 @@ BLOCK = re.compile(
     r'/(?P<total>[0-9.]+)',
     re.MULTILINE,
 )
-# meant to strip prefixes like '-Needs Grading', '-In Progress'
-STATUS_PREFIX = re.compile(r'^-\\s*(Needs Grading|In Progress|Submitted|Graded)\\s*', re.IGNORECASE)
+# status prefixes on a name, like '-Needs Grading', '-In Progress'
+STATUS_PREFIX = re.compile(r'^-\s*(Needs Grading|In Progress|Submitted|Graded)\s*', re.IGNORECASE)
 METADATA_NAMES = {'Test', 'Assignment', 'Graded', 'Upcoming'}
 
 
