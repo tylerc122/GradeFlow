@@ -85,3 +85,8 @@ Routes and success response shapes are unchanged except where listed.
   OAuth at all).
 - If a signed-in user ever reaches the Google button, sign them out first (the callback now refuses to
   swap accounts and lands on `/login?error=google_auth_failed`).
+
+## Cleanup pass
+- No route, shape or status changes. The OpenAI fallback now calls `gpt-6-luna` (set `OPENAI_MODEL` to change it,
+  `OPENAI_REASONING_EFFORT`, default `none`) through the Responses API with a strict JSON schema reply, and
+  doesn't ask OpenAI to store requests. Answers still map only to the caller's own category list.

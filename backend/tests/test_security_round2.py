@@ -7,6 +7,7 @@ Creates throwaway users (gf-unit2-*@example.com) and deletes them at the end. Op
 called: the categorizer gets a fake async client that answers from the prompt.
 """
 import asyncio
+import json
 import re
 import secrets
 import sys
@@ -60,25 +61,25 @@ def fake_request(headers: dict, peer: str = "203.0.113.250") -> Request:
 
 
 class FakeOpenAI:
-    """Stands in for AsyncOpenAI: category 1 for names with 'quiz', else 2. Counts its calls."""
+    """Stands in for AsyncOpenAI's Responses API: category 1 for names with 'quiz', else 2. Counts its calls."""
 
     def __init__(self, delay: float = 0.0):
         self.calls = 0
         self.delay = delay
-        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+        self.requests = []
+        self.responses = SimpleNamespace(create=self.create)
 
     async def create(self, **kw):
         self.calls += 1
+        self.requests.append(kw)
         if self.delay:
             await asyncio.sleep(self.delay)
-        prompt = kw["messages"][1]["content"]
-        names = re.findall(r"^(\d+)\. Name: (.*)$", prompt, re.MULTILINE)
-        blocks = [
-            f"Assignment Number: {n}\nCategory Number: {1 if 'quiz' in name.lower() else 2}\n"
-            f"Confidence: 0.9\nReasons: fake"
+        names = re.findall(r"^(\d+)\. Name: (.*)$", kw["input"], re.MULTILINE)
+        answers = [
+            {"assignment": int(n), "category": 1 if "quiz" in name.lower() else 2, "confidence": 0.9, "reasons": ["fake"]}
             for n, name in names
         ]
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="\n\n".join(blocks)))])
+        return SimpleNamespace(output_text=json.dumps({"answers": answers}))
 
 
 def categorizer(fake=None, per_key=10, global_cap=300):
@@ -247,6 +248,32 @@ try:
     check("None type != empty type", K("a", None, ["c"]) != K("a", "", ["c"]))
     check("category order doesn't matter", K("a", None, ["x", "y"]) == K("a", None, ["y", "x"]))
     check("different category sets differ", K("a", None, ["x", "y"]) != K("a", None, ["x", "z"]))
+
+    print("== openai: model setting, structured reply")
+    fake = FakeOpenAI()
+    c = categorizer(fake, per_key=100)
+    run(c.suggest_categories([(f"shape {RUN}", None)], ["Quizzes", "Homework"], ["ip:shape"]))
+    req = fake.requests[-1]
+    check("model comes from config", req["model"] == config.OPENAI_MODEL == "gpt-6-luna")
+    fmt = req["text"]["format"]
+    check("reply is a strict json schema", fmt["type"] == "json_schema" and fmt["strict"] is True)
+    item = fmt["schema"]["properties"]["answers"]["items"]["properties"]
+    check("schema only allows the caller's category numbers", item["category"]["enum"] == [1, 2])
+    check("reasoning off, nothing stored", req.get("reasoning") == {"effort": "none"} and req["store"] is False)
+    P = openai_integration.parse_reply
+    cats2 = ["Quizzes", "Homework"]
+    check("garbage reply: no suggestions", P("not json", 2, cats2) == [(None, 0.0, ["parsing_error"])] * 2)
+    check("huge reply refused", P('{"answers":[]}' + " " * 30000, 1, cats2) == [(None, 0.0, ["parsing_error"])])
+    out = P('{"answers":[{"assignment":1,"category":3,"confidence":0.9,"reasons":[]},'
+            '{"assignment":2,"category":true,"confidence":0.9,"reasons":[]}]}', 2, cats2)
+    check("out-of-range or bool category numbers refused",
+          out == [(None, 0.0, ["invalid_category_number"]), (None, 0.0, ["parsing_error"])])
+    out = P('{"answers":[{"assignment":2,"category":1,"confidence":7,"reasons":["  r  ",5]},'
+            '{"assignment":2,"category":2,"confidence":0.1,"reasons":[]}]}', 2, cats2)
+    check("first answer per number, clamped, caller's own name",
+          out == [(None, 0.0, ["missing_categorization"]), ("Quizzes", 1.0, ["r"])])
+    check("nan confidence refused", P('{"answers":[{"assignment":1,"category":1,"confidence":NaN,"reasons":[]}]}', 1, cats2)
+          == [(None, 0.0, ["parsing_error"])])
 
     print("== #3/#9 google linking: name, timezone, no session swap")
     victim = f"gf-unit2-victim-{RUN}@example.com"

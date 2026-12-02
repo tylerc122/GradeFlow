@@ -130,6 +130,10 @@ LOGIN_SLOWDOWN_SECONDS = _float("LOGIN_SLOWDOWN_SECONDS", 2.0)
 RATE_LIMIT_REGISTER = _int("RATE_LIMIT_REGISTER", 20)        # per hour per IP
 RATE_LIMIT_CALCULATE = _int("RATE_LIMIT_CALCULATE", 30)      # per minute per IP
 OPENAI_API_KEY = _secret("OPENAI_API_KEY")
+# a small, cheap model is plenty: each call just picks category numbers for up to 25 names.
+# Reasoning off keeps it fast and cheap (set it blank for a model that has no reasoning setting)
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
+OPENAI_REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "none").strip()
 OPENAI_MAX_CALLS_PER_HOUR = _int("OPENAI_MAX_CALLS_PER_HOUR", 300)  # global spend guard
 # per IP /64 and per account, each. Only signed-in users ever reach OpenAI
 OPENAI_CALLS_PER_CLIENT_PER_HOUR = _int("OPENAI_CALLS_PER_CLIENT_PER_HOUR", 10)
