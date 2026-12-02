@@ -38,8 +38,12 @@ swap4() { # point DOCKER-USER/INPUT at the new chains, then drop the old ones
 build4 -NEW; swap4
 
 # IPv6: GradeFlow networks have IPv6 off; drop anything v6 from their bridges anyway.
-$IP6T -C FORWARD -i $IFS_MATCH -j DROP 2>/dev/null || $IP6T -I FORWARD 1 -i $IFS_MATCH -j DROP
-$IP6T -C INPUT -i $IFS_MATCH -j DROP 2>/dev/null || $IP6T -I INPUT 1 -i $IFS_MATCH -j DROP
+# In DOCKER-USER (docker runs it before its own v6 accepts) and at the top of FORWARD/INPUT.
+$IP6T -N DOCKER-USER 2>/dev/null || true
+for c in "DOCKER-USER" "FORWARD" "INPUT"; do
+  while $IP6T -D $c -i $IFS_MATCH -j DROP 2>/dev/null; do :; done
+  $IP6T -I $c 1 -i $IFS_MATCH -j DROP
+done
 
 # self-check
 $IPT -C DOCKER-USER -j GRADEFLOW-FWD && $IPT -C INPUT -j GRADEFLOW-IN

@@ -1,14 +1,17 @@
 [Unit]
 Description=Firewall GradeFlow containers off from the LAN, Tailscale and host
 DefaultDependencies=no
-After=network-pre.target
+After=network-pre.target tailscaled.service
 Wants=network-pre.target
-Before=docker.service network.target
+Before=docker.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/sbin/gradeflow-isolation.sh
+
+# tailscale puts its own chains at the top of INPUT when it starts, so run after it;
+# gradeflow-tunnel.service re-runs this too before opening the tunnel
 
 [Install]
 WantedBy=multi-user.target docker.service

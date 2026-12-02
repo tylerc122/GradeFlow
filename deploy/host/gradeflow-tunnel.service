@@ -1,0 +1,19 @@
+[Unit]
+Description=GradeFlow Cloudflare Tunnel (only runs with the container firewall in place)
+After=docker.service gradeflow-isolation.service network-online.target
+Requires=docker.service gradeflow-isolation.service
+Wants=network-online.target
+
+[Service]
+User=tyler
+WorkingDirectory=/home/tyler/apps/gradeflow/deploy
+# rebuild the isolation rules first (tailscale may have pushed its chains above them), then check they sit first
+ExecStartPre=+/usr/local/sbin/gradeflow-isolation.sh
+ExecStartPre=+/bin/sh -c '/sbin/iptables -S INPUT | sed -n 2p | grep -q "j GRADEFLOW-IN" && /sbin/iptables -S DOCKER-USER | sed -n 2p | grep -q "j GRADEFLOW-FWD"'
+ExecStart=/usr/bin/docker compose up --no-log-prefix cloudflared
+ExecStop=/usr/bin/docker compose stop cloudflared
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
