@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useBlocker, useNavigate, useParams } from "react-router";
+import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, Check, Copy, Pencil } from "lucide-react";
 import Results from "../components/calc/Results";
@@ -13,6 +13,7 @@ import { KEYS } from "../state/storage";
 import { api } from "../lib/api";
 import { buildSavePayload, buildUpdatePayload, hydrate } from "../lib/calculation";
 import { shortDate } from "../lib/format";
+import NotFound from "./NotFound";
 import "./calculator.css";
 import "./saved.css";
 
@@ -68,6 +69,7 @@ function Title({ name, onRename }) {
 function Editor({ calc, onSaved }) {
   const { state } = useCalc();
   const toast = useToast();
+  const { verify } = useAuth();
   const nav = useNavigate();
   const [baseline, setBaseline] = useState(() => snapshot(state));
   const [name, setName] = useState(calc.name);
@@ -79,6 +81,7 @@ function Editor({ calc, onSaved }) {
   const save = useCallback(async () => {
     setSaving(true);
     try {
+      if (!(await verify())) return false;
       await api(`/api/grades/${calc.id}`, { method: "PUT", json: buildUpdatePayload({ ...calc, name }, state) });
       setBaseline(snapshot(state));
       onSaved({ ...calc, name });
@@ -90,11 +93,12 @@ function Editor({ calc, onSaved }) {
     } finally {
       setSaving(false);
     }
-  }, [calc, name, state, onSaved, toast]);
+  }, [calc, name, state, onSaved, toast, verify]);
 
   const saveCopy = async (copyName) => {
     setCopying(true);
     try {
+      if (!(await verify())) return;
       const r = await api("/api/grades/save", { method: "POST", json: buildSavePayload(copyName, state) });
       setCopyOpen(false);
       toast("Saved a copy", { tone: "good", action: { label: "Open", onClick: () => nav(`/grades/${r.id}`) } });
@@ -192,8 +196,57 @@ function Editor({ calc, onSaved }) {
   );
 }
 
+/**
+ * Same frame as the editor, so nothing moves when the calculation arrives: the real back link,
+ * the name and date already known from the list row you clicked, the real (disabled) buttons,
+ * and one ruled block per category sized by how many assignments it's likely to have.
+ */
+function EditorSkeleton({ preview }) {
+  const cats = Math.min(Math.max(preview?.category_count ?? 3, 1), 8);
+  const rows = preview ? Math.max(1, Math.round((preview.assignment_count ?? 0) / cats)) : 3;
+  return (
+    <div className="page container calc calc-wide" aria-busy="true">
+      <Link to="/grades" className="back-link">
+        <ArrowLeft aria-hidden /> Saved grades
+      </Link>
+      <header className="calc-head">
+        <div className="saved-title">
+          <h1 className="page-title title-edit">
+            {preview ? preview.name : <span className="skeleton skel-title" />}
+            <span className="icon-btn" aria-hidden />
+          </h1>
+          <p className="page-sub">{preview ? `Saved ${shortDate(preview.created_at)}` : <span className="skeleton skel-line" />}</p>
+        </div>
+        <div className="calc-head-actions">
+          <Button variant="ghost" icon={Copy} disabled>
+            Save a copy
+          </Button>
+          <Button variant="secondary" icon={Check} disabled>
+            Saved
+          </Button>
+        </div>
+      </header>
+      <div className="results" aria-hidden>
+        <div className="summary summary-skel">
+          <span className="skeleton skel-label" />
+          <span className="skeleton skel-figure" />
+          <span className="skeleton skel-line" />
+        </div>
+        <div className="cats">
+          {Array.from({ length: cats }, (_, i) => (
+            <section key={i} className="cat cat-skel" style={{ "--rows": rows }}>
+              <span className="skeleton skel-line" />
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function SavedCalculation() {
   const { id } = useParams();
+  const preview = useLocation().state?.preview;
   const { forget } = useAuth();
   const [res, setRes] = useState({ id: null });
   const current = res.id === id ? res : { id, calc: null, error: null };
@@ -211,7 +264,7 @@ export default function SavedCalculation() {
       .catch((e) => {
         if (!alive) return;
         if (e.status === 401) forget();
-        setRes({ id, calc: null, error: e.status === 404 ? "This calculation doesn't exist, or it isn't yours." : e.message });
+        setRes({ id, calc: null, error: e.status === 404 ? 404 : e.message });
       });
     return () => {
       alive = false;
@@ -220,6 +273,7 @@ export default function SavedCalculation() {
 
   const initial = useMemo(() => (calc ? hydrate(calc) : null), [calc]);
 
+  if (error === 404) return <NotFound />;
   if (error)
     return (
       <div className="page container">
@@ -231,17 +285,7 @@ export default function SavedCalculation() {
       </div>
     );
 
-  if (!calc)
-    return (
-      <div className="page container calc calc-wide" aria-busy="true">
-        <span className="skeleton" style={{ display: "block", width: 120, height: 14, marginBottom: 28 }} />
-        <span className="skeleton" style={{ display: "block", width: 320, height: 34, marginBottom: 40 }} />
-        <div className="results">
-          <span className="skeleton" style={{ height: 280, borderRadius: 14 }} />
-          <span className="skeleton" style={{ height: 420, borderRadius: 14 }} />
-        </div>
-      </div>
-    );
+  if (!calc) return <EditorSkeleton preview={preview?.id === Number(id) ? preview : null} />;
 
   return (
     <CalcProvider key={calc.id} initial={initial}>

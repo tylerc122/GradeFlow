@@ -46,7 +46,7 @@
 
 .saved-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 18px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-5);
   min-height: 76px;
@@ -91,20 +91,17 @@
 }
 
 .saved-letter {
-  font-size: var(--text-xs);
-  font-weight: 650;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line);
-  color: var(--text-2);
-  transform: translateY(-2px);
+  display: inline-block;
+  width: 2.2em;
+  text-align: right;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-3);
 }
 
-.saved-grade[data-tone="good"] .saved-letter {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: transparent;
+.saved-grade[data-tone="bad"] {
+  color: var(--pen-text);
 }
 
 .saved-go {
@@ -244,4 +241,48 @@
 
 .calc-head-actions {
   align-items: center;
+}
+
+/* ---------- Saved calculation skeleton (sizes match the real editor) ---------- */
+.skel-title {
+  display: inline-block;
+  width: min(20rem, 70vw);
+  height: 0.8em;
+  vertical-align: middle;
+}
+
+.skel-line {
+  display: inline-block;
+  width: 9rem;
+  height: 14px;
+  vertical-align: middle;
+}
+
+.summary-skel {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+  min-height: 390px; /* measured: the real summary with what-if off */
+}
+
+.skel-label {
+  width: 6rem;
+  height: 12px;
+}
+
+.skel-figure {
+  width: 14rem;
+  height: 56px;
+}
+
+/* measured: 2px rule + 79px header + 2px bar + 4px gap, then 44px per assignment row */
+.cat-skel {
+  padding-top: var(--sp-4);
+  min-height: calc(87px + var(--rows) * 44px);
+}
+
+@media (max-width: 560px) {
+  .cat-skel {
+    min-height: calc(80px + var(--rows) * 44px);
+  }
 }

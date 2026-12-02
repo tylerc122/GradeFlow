@@ -12,6 +12,7 @@ import Button from "../components/ui/Button";
 import Dialog from "../components/ui/Dialog";
 import { useCalc } from "../state/calculator";
 import { useToast } from "../state/toast";
+import { useAuth } from "../state/auth";
 import { api } from "../lib/api";
 import { buildSavePayload } from "../lib/calculation";
 import { validateCategories } from "../lib/grades";
@@ -19,7 +20,7 @@ import { SAMPLE } from "../lib/sample";
 import { uid } from "../lib/ids";
 import "./calculator.css";
 
-const STEPS = ["Categories", "Grades", "Sort", "Results"];
+const STEPS = ["Syllabus", "Grades", "Sort", "Result"];
 const ease = [0.23, 1, 0.32, 1];
 
 
@@ -41,6 +42,7 @@ export default function Calculator() {
   const calc = useCalc();
   const { state, patch, step, setStep, parsed, setParsed, uncategorized, setUncategorized } = calc;
   const toast = useToast();
+  const { verify } = useAuth();
   const nav = useNavigate();
   const reduce = useReducedMotion();
   const [error, setError] = useState(null);
@@ -157,6 +159,8 @@ export default function Calculator() {
   const save = async (name) => {
     setSaving(true);
     try {
+      // a stale tab from someone who since logged out must not save their draft into this account
+      if (!(await verify())) return;
       const r = await api("/api/grades/save", { method: "POST", json: buildSavePayload(name, state) });
       setSaveOpen(false);
       toast("Saved to your grades", { tone: "good", action: { label: "View", onClick: () => nav(`/grades/${r.id}`) } });
@@ -216,18 +220,16 @@ export default function Calculator() {
       <Stepper steps={STEPS} current={step} onJump={go} skipped={state.mode === "manual" ? [2] : []} />
 
       <div className="calc-stage" aria-busy={busy || undefined}>
-        <AnimatePresence mode="wait" initial={false} custom={dir}>
-          <motion.div
-            key={step}
-            custom={dir}
-            initial={{ opacity: 0, x: reduce ? 0 : dir * 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: reduce ? 0 : dir * -10, transition: { duration: 0.12, ease } }}
-            transition={{ duration: 0.26, ease }}
-          >
-            {view}
-          </motion.div>
-        </AnimatePresence>
+        {/* The old step leaves at once and the new one slides in from the side you're going,
+            while the tab underline travels: no blank gap waiting on an exit. */}
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, x: reduce ? 0 : dir * 14 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.24, ease }}
+        >
+          {view}
+        </motion.div>
 
         <AnimatePresence>
           {busy && (
@@ -277,7 +279,7 @@ export default function Calculator() {
                   Try sample grades
                 </Button>
               )}
-              <Button variant="primary" iconRight={ArrowRight} onClick={next} loading={busy}>
+              <Button variant="primary" iconRight={ArrowRight} onClick={next} loading={busy} className="calc-next">
                 {step === 2 ? "See my grade" : step === 1 && state.mode === "manual" ? "See my grade" : "Continue"}
               </Button>
             </div>

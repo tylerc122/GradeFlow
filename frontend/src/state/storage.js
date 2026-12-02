@@ -5,6 +5,7 @@ export const KEYS = {
   gpaPending: "pendingGPASave", // localStorage: GPA stashed before login
   gpaHidden: "gf-gpa-hidden",
   lastViewed: "lastViewedCalculation",
+  layout: "gf-layout", // layout hints (counts only), see lib/hints.js
 };
 
 const LEGACY = [

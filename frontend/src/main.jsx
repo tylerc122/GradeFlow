@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/libre-franklin";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/ui.css";

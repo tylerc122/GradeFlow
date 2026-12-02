@@ -138,17 +138,17 @@ export default function CategorySetup({ categories, onChange, showErrors }) {
         </AnimatePresence>
       </div>
 
-      <Button variant="secondary" icon={Plus} onClick={add} className="setup-add">
+      <Button variant="ghost" icon={Plus} onClick={add} className="setup-add">
         Add category
       </Button>
 
       <div className="weight-meter" data-state={v.balanced ? "ok" : over ? "over" : "under"}>
         <div className="weight-meter-top">
-          <span className="label">Total weight</span>
+          <span className="label">Total</span>
           <span className="tnum weight-meter-num">
-            {Number.isInteger(v.total) ? v.total : v.total.toFixed(2)}
-            <span className="faint"> / 100%</span>
+            {Number.isInteger(v.total) ? v.total : v.total.toFixed(2)}%
           </span>
+          <span />
         </div>
         <div className="weight-meter-track" aria-hidden>
           <motion.div

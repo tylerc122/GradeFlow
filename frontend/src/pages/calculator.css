@@ -1,10 +1,13 @@
+/* Every step sits in the same full-width container, so the title and the step tabs don't slide
+   sideways when the results step needs more room; the narrower steps cap their own width. */
 .calc {
-  max-width: 920px;
   padding-bottom: var(--sp-12);
 }
 
-.calc.calc-wide {
-  max-width: var(--content-max);
+.calc:not(.calc-wide) .calc-stage,
+.calc:not(.calc-wide) .calc-nav,
+.calc:not(.calc-wide) .calc-error {
+  max-width: 920px;
 }
 
 .calc-head {
@@ -23,8 +26,8 @@
 
 /* ---------- Stepper ---------- */
 .stepper {
-  position: relative;
   margin-bottom: var(--sp-10);
+  border-bottom: 1px solid var(--line-strong);
 }
 
 .stepper ol {
@@ -32,90 +35,65 @@
   margin: 0;
   padding: 0;
   display: flex;
-  justify-content: space-between;
-  gap: var(--sp-2);
+  gap: var(--sp-8);
+}
+
+.stepper li {
+  position: relative;
 }
 
 .stepper button {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px 4px 4px;
-  margin-left: -4px;
-  border-radius: 999px;
+  align-items: baseline;
+  gap: 7px;
+  height: 40px;
+  padding: 0;
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-3);
-  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+  transition: color var(--dur-fast) ease;
 }
 
 .stepper button:disabled {
   cursor: default;
 }
 
-.stepper-dot {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid var(--line-strong);
-  background: var(--bg);
-  transition: background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out),
-    color var(--dur) var(--ease-out);
-}
-
-.stepper-dot svg {
-  width: 12px;
-  height: 12px;
-  stroke-width: 3;
+.stepper-n {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-3);
 }
 
 .stepper li[data-state="current"] button {
   color: var(--text);
 }
 
-.stepper li[data-state="current"] .stepper-dot {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-ink);
-}
-
 .stepper li[data-state="done"] button {
   color: var(--text-2);
 }
 
-.stepper li[data-state="done"] .stepper-dot {
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--on-accent);
+.stepper li[data-state="done"] .stepper-n {
+  color: var(--pen);
 }
 
-.stepper li[data-state="skipped"] {
-  opacity: 0.45;
+.stepper li[data-state="skipped"] button {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-3);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .stepper li[data-state="done"] button:hover {
     color: var(--text);
-    background: var(--bg-hover);
   }
 }
 
-.stepper-track {
-  margin-top: var(--sp-3);
+.stepper-underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
   height: 2px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.stepper-fill {
-  height: 100%;
   background: var(--ink);
-  transform-origin: left;
 }
 
 /* ---------- Stage ---------- */
@@ -190,11 +168,16 @@
   gap: var(--sp-2);
 }
 
+/* wide enough for its longest label ("See my grade"), so it doesn't change size under your cursor */
+.calc-next {
+  min-width: 9.25rem;
+}
+
 .calc-foot {
   margin-top: var(--sp-8);
 }
 
-/* ---------- Category setup ---------- */
+/* ---------- Category setup: the syllabus as a ledger ---------- */
 .presets {
   display: flex;
   align-items: center;
@@ -210,85 +193,125 @@
 
 .setup-table {
   display: grid;
-  gap: var(--sp-2);
 }
 
 .setup-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px 32px;
+  grid-template-columns: minmax(0, 1fr) 112px 32px;
   gap: var(--sp-3);
   align-items: start;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
 }
 
 .setup-row > .icon-btn {
   margin-top: 3px;
 }
 
+.setup-row .input {
+  height: 38px;
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 8px;
+  margin-left: -8px;
+  width: calc(100% + 8px);
+}
+
+.setup-row .affix .input {
+  text-align: right;
+  padding-right: 26px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .setup-row .input:hover {
+    border-color: var(--line-strong);
+  }
+}
+
+.setup-row .input:focus {
+  border-color: var(--focus);
+  background: var(--bg-elev);
+}
+
+.setup-row .input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
 .setup-row-head {
+  padding-block: 0 var(--sp-2);
+  border-bottom-color: var(--line-strong);
   font-size: var(--text-xs);
-  font-weight: 550;
+  font-weight: 600;
   color: var(--text-3);
-  padding-inline: 2px;
+}
+
+.setup-row-head span:nth-child(2) {
+  text-align: right;
+  padding-right: 26px;
 }
 
 .setup-add {
   margin-top: var(--sp-3);
+  margin-left: -10px;
 }
 
 .weight-meter {
-  margin-top: var(--sp-8);
-  padding: var(--sp-4) var(--sp-5);
-  border-radius: var(--radius-lg);
-  background: var(--bg-sunken);
-  border: 1px solid var(--line);
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-3);
+  border-top: 3px double var(--line-strong);
 }
 
 .weight-meter-top {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
   align-items: baseline;
 }
 
-.weight-meter-num {
+.weight-meter-top .label {
+  color: var(--text);
   font-weight: 600;
+  font-size: var(--text-base);
+}
+
+.weight-meter-num {
+  font-weight: 650;
   font-size: var(--text-lg);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
 .weight-meter-track {
   margin-top: var(--sp-3);
-  height: 6px;
-  border-radius: 99px;
+  height: 3px;
   background: var(--line);
   overflow: hidden;
 }
 
 .weight-meter-fill {
   height: 100%;
-  border-radius: inherit;
   background: var(--text-2);
   transform-origin: left;
   transition: background-color var(--dur) ease;
 }
 
 .weight-meter[data-state="ok"] .weight-meter-fill {
-  background: var(--good);
+  background: var(--ink);
 }
 
 .weight-meter[data-state="over"] .weight-meter-fill {
-  background: var(--bad);
+  background: var(--pen);
 }
 
 .weight-meter-msg {
   margin-top: var(--sp-2);
+  font-size: var(--text-sm);
 }
 
 .weight-meter[data-state="ok"] .weight-meter-msg {
-  color: var(--good);
+  color: var(--text-2);
 }
 
 .weight-meter[data-state="over"] .weight-meter-msg {
-  color: var(--bad);
+  color: var(--pen-text);
 }
 
 /* ---------- Grade input ---------- */
@@ -363,10 +386,16 @@
 }
 
 /* ---------- Categorize ---------- */
+/* both buttons always render (disabled when there's nothing to do), at fixed widths, so the
+   one you reach for next doesn't jump when the other one goes away */
 .categorize-actions {
   display: flex;
   gap: var(--sp-2);
   flex-wrap: wrap;
+}
+
+.categorize-actions .btn {
+  min-width: 9.5rem;
 }
 
 .sort-progress {
@@ -410,15 +439,15 @@
 
 .zone {
   border-radius: var(--radius-lg);
-  border: 1px solid var(--line);
-  background: var(--bg-elev);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  overflow: hidden;
   transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 
 .zone-pool {
   position: sticky;
   top: calc(var(--nav-h) + 16px);
-  background: var(--bg-sunken);
   max-height: calc(100dvh - var(--nav-h) - 120px);
   display: flex;
   flex-direction: column;
@@ -459,8 +488,7 @@
 
 .zone-body {
   display: grid;
-  gap: 6px;
-  padding: 0 var(--sp-2) var(--sp-2);
+  padding: 0 0 var(--sp-2);
   min-height: 52px;
 }
 
@@ -468,6 +496,7 @@
   display: grid;
   place-items: center;
   min-height: 44px;
+  margin: 0 var(--sp-2);
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius);
   font-size: var(--text-sm);
@@ -477,20 +506,24 @@
   display: flex;
   align-items: center;
   min-height: 42px;
-  border-radius: var(--radius);
-  background: var(--bg-elev);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
   font-size: var(--text-sm);
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.chip-a:last-of-type {
+  border-bottom-color: transparent;
 }
 
 .chip-a[data-selected] {
-  border-color: var(--ink);
-  background: color-mix(in oklch, var(--accent) 14%, var(--bg-elev));
+  background: var(--bg-hover);
 }
 
 .chip-a[data-overlay] {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg-elev);
   box-shadow: var(--shadow-lg);
   cursor: grabbing;
   transform: rotate(-1.2deg);
@@ -559,8 +592,8 @@
 .chip-a-hint {
   flex: none;
   font-size: var(--text-xs);
-  color: var(--accent-text);
-  font-weight: 550;
+  color: var(--text-3);
+  font-weight: 500;
 }
 
 .chip-a-score {
@@ -593,7 +626,7 @@
     color: var(--bad);
   }
   .chip-a:not([data-selected]):hover {
-    border-color: var(--line-strong);
+    background: var(--bg-hover);
   }
 }
 
@@ -617,6 +650,12 @@
   font-weight: 650;
 }
 
+@media (max-width: 560px) {
+  .stepper ol {
+    gap: var(--sp-5);
+  }
+}
+
 @media (max-width: 760px) {
   .sort-grid {
     grid-template-columns: 1fr;
@@ -624,12 +663,6 @@
   .zone-pool {
     position: static;
     max-height: none;
-  }
-  .stepper-label {
-    display: none;
-  }
-  .stepper li[data-state="current"] .stepper-label {
-    display: inline;
   }
 }
 

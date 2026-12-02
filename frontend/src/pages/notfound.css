@@ -1,0 +1,139 @@
+.nf {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-6) clamp(var(--sp-10), 7vw, var(--sp-24));
+  align-items: center;
+  min-height: calc(100dvh - var(--nav-h) - 160px);
+}
+
+.nf-grade {
+  position: relative;
+  justify-self: center;
+  padding: 0.18em 0.32em;
+  font-size: clamp(6rem, 3rem + 11vw, 12.5rem);
+  line-height: 1;
+}
+
+.nf-num {
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  color: var(--text);
+}
+
+/* the odometer rolls slower here, one column after the other, like it's being added up */
+.nf-num .roll-strip {
+  transition-duration: 1.05s;
+  transition-timing-function: var(--ease-in-out);
+}
+
+.nf-num .roll-col:nth-child(2) .roll-strip {
+  transition-delay: 60ms;
+}
+
+.nf-num .roll-col:nth-child(3) .roll-strip {
+  transition-delay: 120ms;
+}
+
+.nf-ring {
+  position: absolute;
+  inset: -2% -6% 0 -8%;
+  width: 114%;
+  height: 104%;
+  max-width: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* no non-scaling-stroke here: it breaks pathLength dashes, so widths are in viewBox units */
+.nf-ring path,
+.nf-path path {
+  fill: none;
+  stroke: var(--pen);
+  stroke-linecap: round;
+}
+
+.nf-ring path {
+  stroke-width: 1.1;
+}
+
+.nf-margin {
+  position: absolute;
+  right: -0.35em;
+  bottom: -0.2em;
+  transform: rotate(-6deg);
+  font-size: 0.1em;
+  font-weight: 600;
+  color: var(--pen-text);
+  white-space: nowrap;
+}
+
+.nf-title {
+  font-size: var(--text-3xl);
+  font-weight: 650;
+  letter-spacing: -0.022em;
+}
+
+.nf-sub {
+  margin-top: var(--sp-2);
+  color: var(--text-2);
+  max-width: 48ch;
+}
+
+.nf-ledger {
+  margin-top: var(--sp-8);
+  max-width: 34rem;
+}
+
+.nf-path {
+  position: relative;
+  display: inline-block;
+  max-width: 18rem;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.nf-path svg {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: 50%;
+  width: calc(100% + 6px);
+  height: 10px;
+  max-width: none;
+  transform: translateY(-40%);
+  overflow: visible;
+}
+
+.nf-path path {
+  stroke-width: 1.4;
+}
+
+.nf-missing {
+  color: var(--pen-text);
+  font-weight: 600;
+}
+
+.nf-note {
+  margin-top: var(--sp-3);
+  font-size: var(--text-sm);
+  color: var(--text-3);
+}
+
+.nf-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-8);
+}
+
+@media (max-width: 760px) {
+  .nf {
+    grid-template-columns: 1fr;
+    align-content: start;
+    min-height: 0;
+  }
+  .nf-grade {
+    justify-self: start;
+    margin-left: 0.2em;
+    font-size: clamp(5rem, 2rem + 16vw, 7rem);
+  }
+}

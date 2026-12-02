@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, Plus, Search, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import Button from "../components/ui/Button";
 import Dialog from "../components/ui/Dialog";
 import { api } from "../lib/api";
@@ -9,6 +9,7 @@ import { assignmentCount, categoryCount, parseDate, relativeDate, savedGrade } f
 import { KEYS } from "../state/storage";
 import { useToast } from "../state/toast";
 import { useAuth } from "../state/auth";
+import { hint, remember } from "../lib/hints";
 import "./saved.css";
 
 const SORTS = {
@@ -33,6 +34,10 @@ export default function SavedList() {
   const [confirm, setConfirm] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const lastViewed = sessionStorage.getItem(KEYS.lastViewed);
+  const [expect] = useState(() => hint("savedCount", 3));
+  useEffect(() => {
+    if (list) remember("savedCount", list.length);
+  }, [list]);
 
   useEffect(() => {
     let alive = true;
@@ -84,8 +89,8 @@ export default function SavedList() {
         </Button>
       </header>
 
-      {list && list.length > 0 && (
-        <div className="saved-tools">
+      {(list ? list.length > 0 : expect > 0 && !error) && (
+        <div className="saved-tools" aria-busy={!list || undefined}>
           <div className="saved-search">
             <Search aria-hidden />
             <input className="input" placeholder="Search by name" aria-label="Search saved calculations" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -111,7 +116,7 @@ export default function SavedList() {
 
       {!list && !error && (
         <div className="saved-list" aria-busy="true">
-          {[0, 1, 2].map((i) => (
+          {Array.from({ length: Math.min(Math.max(expect, 1), 8) }, (_, i) => i).map((i) => (
             <div key={i} className="saved-row saved-skel">
               <span className="skeleton" style={{ width: "40%", height: 14 }} />
               <span className="skeleton" style={{ width: 56, height: 20 }} />
@@ -146,7 +151,7 @@ export default function SavedList() {
                   exit={{ opacity: 0, transition: { duration: 0.14 } }}
                   className="saved-item"
                 >
-                  <Link to={`/grades/${c.id}`} className="saved-row">
+                  <Link to={`/grades/${c.id}`} className="saved-row" state={{ preview: c }} viewTransition>
                     <span className="saved-main">
                       <span className="saved-name">
                         {c.name}
@@ -161,7 +166,6 @@ export default function SavedList() {
                       {g.text}
                       {g.letter && <span className="saved-letter">{g.letter}</span>}
                     </span>
-                    <ArrowUpRight className="saved-go" aria-hidden />
                   </Link>
                   <button type="button" className="icon-btn danger saved-del" aria-label={`Delete ${c.name}`} onClick={() => setConfirm(c)}>
                     <Trash2 aria-hidden />

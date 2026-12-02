@@ -20,15 +20,12 @@ export default function About() {
 
   return (
     <div className="page container about">
-      <motion.p className="eyebrow" {...rise(0)}>
-        About
-      </motion.p>
-      <motion.h1 className="about-title" {...rise(1)}>
+      <motion.h1 className="about-title" {...rise(0)}>
         I got tired of doing my grade math by hand.
       </motion.h1>
 
       <div className="about-grid">
-        <motion.div className="about-story" {...rise(2)}>
+        <motion.div className="about-story" {...rise(1)}>
           <p>
             My university uses Blackboard, and I found myself constantly checking my grades, rechecking them, and checking
             them one more time, each time by hand. It was tedious and redundant, and I wanted a faster way.
@@ -49,7 +46,7 @@ export default function About() {
           </Button>
         </motion.div>
 
-        <motion.aside className="about-me" {...rise(3)}>
+        <motion.aside className="about-me" {...rise(2)}>
           <figure>
             <img src="/me.jpg" alt="Tyler with his sister at their mom's graduation" width={960} height={720} loading="lazy" decoding="async" />
             <figcaption className="faint">My sister and me at our mom's graduation, celebrating her doctorate.</figcaption>

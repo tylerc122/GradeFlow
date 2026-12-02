@@ -10,8 +10,8 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, GripVertical, Sparkles, X } from "lucide-react";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { Check, GripVertical, X } from "lucide-react";
 import Button from "../ui/Button";
 
 const POOL = "__pool__";
@@ -22,18 +22,20 @@ function scoreText(a) {
   return `${+Number(a.score).toFixed(2)} / ${+Number(a.total_points).toFixed(2)}`;
 }
 
-function Chip({ a, selected, onToggle, onRemove, hint, overlay }) {
+function Chip({ a, selected, onToggle, onRemove, hint, overlay, travel }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: a._id, disabled: overlay });
   const reduce = useReducedMotion();
   const Tag = overlay ? "div" : motion.div;
   const motionProps = overlay
     ? {}
     : {
+        // Sorted with a button, an assignment travels from the pile into its category
+        // (shared layout id). Dragged ones already went there under your finger, so they don't.
+        layoutId: travel && !reduce ? `chip-${a._id}` : undefined,
         layout: reduce ? false : "position",
-        initial: { opacity: 0, scale: reduce ? 1 : 0.97 },
-        animate: { opacity: isDragging ? 0.35 : 1, scale: 1 },
-        exit: { opacity: 0, scale: reduce ? 1 : 0.97, transition: { duration: 0.12 } },
-        transition: { duration: 0.2, ease },
+        initial: false,
+        animate: { opacity: isDragging ? 0.35 : 1 },
+        transition: { layout: { type: "spring", duration: 0.5, bounce: 0 }, opacity: { duration: 0.15 } },
       };
   return (
     <Tag
@@ -58,7 +60,7 @@ function Chip({ a, selected, onToggle, onRemove, hint, overlay }) {
           {selected && <Check />}
         </span>
         <span className="chip-a-name">{a.name}</span>
-        {hint && <span className="chip-a-hint">{hint}</span>}
+        {hint && <span className="chip-a-hint">→ {hint}</span>}
         <span className="chip-a-score tnum">{scoreText(a)}</span>
       </button>
       {!overlay && onRemove && (
@@ -70,7 +72,7 @@ function Chip({ a, selected, onToggle, onRemove, hint, overlay }) {
   );
 }
 
-function Zone({ id, title, meta, items, selected, onToggle, onRemove, onMoveHere, selCount, empty, pool, hintFor }) {
+function Zone({ id, title, meta, items, selected, onToggle, onRemove, onMoveHere, selCount, empty, pool, hintFor, dragged }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section ref={setNodeRef} className={pool ? "zone zone-pool" : "zone"} data-over={isOver || undefined} aria-label={title}>
@@ -95,18 +97,17 @@ function Zone({ id, title, meta, items, selected, onToggle, onRemove, onMoveHere
         </AnimatePresence>
       </header>
       <div className="zone-body">
-        <AnimatePresence initial={false} mode="popLayout">
-          {items.map((a) => (
-            <Chip
-              key={a._id}
-              a={a}
-              selected={selected.has(a._id)}
-              onToggle={() => onToggle(a._id)}
-              onRemove={() => onRemove(a._id)}
-              hint={hintFor?.(a)}
-            />
-          ))}
-        </AnimatePresence>
+        {items.map((a) => (
+          <Chip
+            key={a._id}
+            a={a}
+            travel={!dragged.has(a._id)}
+            selected={selected.has(a._id)}
+            onToggle={() => onToggle(a._id)}
+            onRemove={() => onRemove(a._id)}
+            hint={hintFor?.(a)}
+          />
+        ))}
         {items.length === 0 && <p className="zone-empty faint">{empty}</p>}
       </div>
     </section>
@@ -116,6 +117,7 @@ function Zone({ id, title, meta, items, selected, onToggle, onRemove, onMoveHere
 export default function Categorize({ categories, setCategories, uncategorized, setUncategorized, showErrors }) {
   const [selected, setSelected] = useState(() => new Set());
   const [activeId, setActiveId] = useState(null);
+  const [dragged, setDragged] = useState(() => new Set());
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
@@ -134,7 +136,8 @@ export default function Categorize({ categories, setCategories, uncategorized, s
   };
   const suggestable = uncategorized.filter((a) => suggestionFor(a));
 
-  const move = (ids, target) => {
+  const move = (ids, target, byDrag = false) => {
+    setDragged(byDrag ? new Set(ids) : new Set());
     const set = new Set(ids);
     const moving = ids.map((id) => byId.get(id)).filter(Boolean);
     const strip = (list) => (list || []).filter((a) => !set.has(a._id));
@@ -159,6 +162,7 @@ export default function Categorize({ categories, setCategories, uncategorized, s
   };
 
   const applySuggestions = () => {
+    setDragged(new Set());
     const assign = new Map();
     for (const a of uncategorized) {
       const name = suggestionFor(a);
@@ -185,7 +189,7 @@ export default function Categorize({ categories, setCategories, uncategorized, s
     setActiveId(null);
     if (!over) return;
     const ids = selected.has(active.id) ? [...selected] : [active.id];
-    move(ids, over.id);
+    move(ids, over.id, true);
   };
 
   const active = activeId ? byId.get(activeId) : null;
@@ -202,21 +206,18 @@ export default function Categorize({ categories, setCategories, uncategorized, s
           </p>
         </div>
         <div className="categorize-actions">
-          {suggestable.length > 0 && (
-            <Button variant="accent" icon={Sparkles} onClick={applySuggestions}>
-              Sort {suggestable.length} for me
-            </Button>
-          )}
-          {uncategorized.length > 0 && (
-            <Button
-              variant="ghost"
-              onClick={() =>
-                setSelected((s) => (s.size === uncategorized.length ? new Set() : new Set(uncategorized.map((a) => a._id))))
-              }
-            >
-              {selected.size === uncategorized.length ? "Clear selection" : "Select all unsorted"}
-            </Button>
-          )}
+          <Button variant="primary" onClick={applySuggestions} disabled={!suggestable.length}>
+            {suggestable.length ? <>Sort <span className="tnum">{suggestable.length}</span> for me</> : "Nothing to guess"}
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={!uncategorized.length}
+            onClick={() =>
+              setSelected((s) => (s.size === uncategorized.length ? new Set() : new Set(uncategorized.map((a) => a._id))))
+            }
+          >
+            {uncategorized.length && selected.size === uncategorized.length ? "Clear selection" : "Select all unsorted"}
+          </Button>
         </div>
       </div>
 
@@ -247,6 +248,7 @@ export default function Categorize({ categories, setCategories, uncategorized, s
         onDragCancel={() => setActiveId(null)}
         onDragEnd={onDragEnd}
       >
+        <LayoutGroup>
         <div className="sort-grid">
           <Zone
             id={POOL}
@@ -261,6 +263,7 @@ export default function Categorize({ categories, setCategories, uncategorized, s
             selCount={[...selected].filter((id) => !uncategorized.some((a) => a._id === id)).length}
             empty="All sorted. Nice."
             hintFor={(a) => suggestionFor(a)}
+            dragged={dragged}
           />
           <div className="zones">
             {categories.map((c) => (
@@ -276,10 +279,12 @@ export default function Categorize({ categories, setCategories, uncategorized, s
                 onMoveHere={() => move([...selected], c.name)}
                 selCount={[...selected].filter((id) => !(c.assignments || []).some((a) => a._id === id)).length}
                 empty="Drop assignments here"
+                dragged={dragged}
               />
             ))}
           </div>
         </div>
+        </LayoutGroup>
         <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }}>
           {active ? (
             <div className="chip-overlay-wrap">

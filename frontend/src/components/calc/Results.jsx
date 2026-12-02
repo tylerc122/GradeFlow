@@ -4,6 +4,7 @@ import { ChevronDown, Eye, EyeOff, Plus, RotateCcw, Trash2 } from "lucide-react"
 import AnimatedNumber from "../ui/AnimatedNumber";
 import Switch from "../ui/Switch";
 import Button from "../ui/Button";
+import PenRing from "../ui/PenRing";
 import { useCalc } from "../../state/calculator";
 import { useToast } from "../../state/toast";
 import { hasScenario } from "../../lib/calculation";
@@ -36,6 +37,7 @@ function Delta({ value }) {
     <span className={`delta ${up ? "delta-up" : "delta-down"} tnum`}>
       {up ? "+" : "−"}
       {Math.abs(value).toFixed(2)}
+      <span className="delta-note"> vs. your real grade</span>
     </span>
   );
 }
@@ -98,6 +100,9 @@ function TargetPlanner({ categories, ctx }) {
           })}
         </div>
       </div>
+      {/* the answer's slot is held open, so a message appearing or changing length doesn't push
+          the categories below it (on phones the summary sits above them) */}
+      <div className="planner-slot">
       <AnimatePresence mode="wait" initial={false}>
         {msg && (
           <motion.p
@@ -113,6 +118,7 @@ function TargetPlanner({ categories, ctx }) {
           </motion.p>
         )}
       </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -131,18 +137,14 @@ function Summary({ categories, state, toggleWhatIf }) {
   const scenario = hasScenario(state);
 
   return (
-    <aside className="summary panel" aria-label="Grade summary">
+    <aside className="summary" aria-label="Grade summary">
       <div className="summary-top">
         <span className="summary-label">{state.whatIfMode ? "What-if grade" : "Current grade"}</span>
         {state.whatIfMode && scenario && <Delta value={shown != null && real != null ? shown - real : null} />}
       </div>
       <div className="summary-grade" data-tone={tone}>
         <AnimatedNumber value={shown} decimals={2} suffix="%" className="summary-number" />
-        {letter && (
-          <motion.span key={letter} className="summary-letter" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.2, ease }}>
-            {letter}
-          </motion.span>
-        )}
+        {letter && <PenRing className="summary-letter">{letter}</PenRing>}
       </div>
       <p className="summary-points faint tnum">
         {fmtNum(earned)} of {fmtNum(possible)} graded points
@@ -328,7 +330,7 @@ function CategoryBlock({ category, categories, ctx, index }) {
 
   return (
     <motion.section
-      className="cat panel"
+      className="cat"
       data-open={open}
       initial={{ opacity: 0, y: reduce ? 0 : 10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -387,16 +389,16 @@ function ManualResults({ state, setManualGrade }) {
 
   return (
     <div className="results results-manual">
-      <aside className="summary panel" aria-label="Grade summary">
+      <aside className="summary" aria-label="Grade summary">
         <span className="summary-label">{isGPA ? "Weighted grade points" : "Weighted grade"}</span>
         <div className="summary-grade" data-tone={isGPA ? gradeTone(value != null ? value * 25 : null) : gradeTone(value)}>
           <AnimatedNumber value={value} decimals={2} suffix={isGPA ? "" : "%"} className="summary-number" />
-          {letter && <span className="summary-letter">{letter}</span>}
+          {letter && <PenRing className="summary-letter">{letter}</PenRing>}
         </div>
         <p className="summary-points faint">{isGPA ? "On the 4.0 scale" : "Weighted by your category weights"}</p>
       </aside>
       <div className="cats">
-        <section className="panel manual-results">
+        <section className="manual-results">
           <h3 className="manual-results-title">Your grades by category</h3>
           <ul>
             {state.categories.map((c) => {

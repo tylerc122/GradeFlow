@@ -5,13 +5,28 @@ import react from "@vitejs/plugin-react";
 // same-origin, matching production, where middleware.js proxies /api to the API host.
 // Like that middleware, the dev proxy drops client X-GF-* headers and adds the proxy
 // secret (GF_PROXY_SECRET in the gitignored .env.local) and the client's IP.
+/**
+ * Preload the one font file every page needs (Latin, variable weight) so text renders in its
+ * final face on the first paint more often, instead of swapping in a beat later.
+ */
+function preloadFont() {
+  return {
+    name: "gf-preload-font",
+    transformIndexHtml(html, ctx) {
+      const file = Object.keys(ctx.bundle || {}).find((f) => /libre-franklin-latin-wght-normal.*\.woff2$/.test(f));
+      if (!file) return;
+      return [{ tag: "link", attrs: { rel: "preload", href: "/" + file, as: "font", type: "font/woff2", crossorigin: "" }, injectTo: "head-prepend" }];
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const API_TARGET = env.GRADEFLOW_API_TARGET || "http://100.111.3.75:8149";
   const SECRET = env.GF_PROXY_SECRET || "";
 
   return {
-    plugins: [react()],
+    plugins: [react(), preloadFont()],
     server: {
       // 5173 is the origin the dev API allows; if something else holds it (Afterglow does on
       // Tyler's Mac) Vite picks the next port and the proxy below still presents :5173.
@@ -31,7 +46,11 @@ export default defineConfig(({ mode }) => {
               // even when Vite had to fall back to another port. Dev only.
               if (proxyReq.getHeader("origin")) proxyReq.setHeader("Origin", "http://localhost:5173");
               const ip = req.socket?.remoteAddress?.replace(/^::ffff:/, "");
-              if (ip) proxyReq.setHeader("X-GF-Client-IP", ip);
+              if (ip) {
+                proxyReq.setHeader("X-GF-Client-IP", ip);
+                // production (vercel.json routes) has Vercel set X-Real-IP instead; send both
+                proxyReq.setHeader("X-Real-IP", ip);
+              }
             });
           },
         },

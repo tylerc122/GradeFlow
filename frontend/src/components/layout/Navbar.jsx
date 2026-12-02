@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { LayoutDashboard, LogOut, Menu, Moon, Sun, X, FolderClosed } from "lucide-react";
-import { useAuth } from "../../state/auth";
+import { useAuth, wasSignedIn } from "../../state/auth";
 import { useTheme } from "../../state/theme";
 import Logo from "../ui/Logo";
 import Button from "../ui/Button";
@@ -95,8 +95,11 @@ function AccountMenu({ user, logout }) {
 }
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const loc = useLocation();
+  // Before /api/auth/me answers, hold the slot at the width it will most likely end up:
+  // an avatar-sized gap if this browser was signed in last time, the log in buttons if not.
+  const expectUser = loading && wasSignedIn();
   const [scrolled, setScrolled] = useState(false);
   const [sheet, setSheet] = useState(false);
   const reduce = useReducedMotion();
@@ -115,7 +118,7 @@ export default function Navbar() {
   }
 
   const links = [
-    { to: "/calculator", label: "Grade calculator" },
+    { to: "/calculator", label: "Calculator" },
     { to: "/gpa", label: "GPA" },
     ...(user ? [{ to: "/grades", label: "Saved" }, { to: "/dashboard", label: "Dashboard" }] : []),
     { to: "/about", label: "About" },
@@ -124,20 +127,20 @@ export default function Navbar() {
   return (
     <header className="nav" data-scrolled={scrolled || sheet}>
       <div className="nav-inner container">
-        <Link to="/" className="nav-brand" aria-label="GradeFlow home">
+        <Link to="/" className="nav-brand" aria-label="GradeFlow home" viewTransition>
           <Logo />
         </Link>
 
         <nav className="nav-links" aria-label="Main">
           {links.map((l) => (
-            <NavLink key={l.to} to={l.to} className="nav-link">
+            <NavLink key={l.to} to={l.to} className="nav-link" viewTransition>
               {({ isActive }) => (
                 <>
                   {isActive && (
                     <motion.span
-                      layoutId="nav-pill"
-                      className="nav-pill"
-                      transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.4, bounce: 0.1 }}
+                      layoutId="nav-underline"
+                      className="nav-underline"
+                      transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.38, bounce: 0 }}
                     />
                   )}
                   <span className="nav-link-text">{l.label}</span>
@@ -151,8 +154,10 @@ export default function Navbar() {
           <ThemeToggle />
           {user ? (
             <AccountMenu user={user} logout={logout} />
+          ) : expectUser ? (
+            <span className="avatar avatar-placeholder" aria-hidden />
           ) : (
-            <div className="nav-auth">
+            <div className="nav-auth" data-pending={loading || undefined}>
               <Button variant="ghost" size="sm" to="/login">
                 Log in
               </Button>
@@ -184,7 +189,7 @@ export default function Navbar() {
           >
             <div className="container nav-sheet-inner">
               {links.map((l) => (
-                <NavLink key={l.to} to={l.to} className="nav-sheet-link">
+                <NavLink key={l.to} to={l.to} className="nav-sheet-link" viewTransition>
                   {l.label}
                 </NavLink>
               ))}

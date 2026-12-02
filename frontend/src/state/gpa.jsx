@@ -8,8 +8,12 @@ import { api } from "../lib/api";
 import { letterGradeToPoints } from "../lib/grades";
 import { useAuth } from "./auth";
 import { KEYS, readJSON } from "./storage";
+import { hint, remember } from "../lib/hints";
 
 const GPAContext = createContext(null);
+
+// Layout hint only: how many rows the saved GPA had, so its skeleton is the same height.
+export const rowHint = () => Math.min(Math.max(hint("gpaRows", 4), 1), 12);
 
 let seq = 0;
 export const newCourse = (c = {}) => ({
@@ -51,14 +55,18 @@ export function GPAProvider({ children }) {
   const [conflict, setConflict] = useState(null); // { draft: courses } while asking
   const [hidden, setHidden] = useState(() => readJSON(localStorage, KEYS.gpaHidden, { overall: false, major: false }));
   const loadedFor = useRef(null);
+  // whose saved GPA is on screen; until it matches the signed-in user the page shows its skeleton
+  const [shownFor, setShownFor] = useState(null);
 
   useEffect(() => {
     localStorage.setItem(KEYS.gpaHidden, JSON.stringify(hidden));
   }, [hidden]);
 
-  // Guest draft follows every edit.
+  // Guest draft follows every edit. Never while signed in, and never in the render where
+  // someone just logged out: courses still holds their saved GPA until the effect below
+  // clears it, and loadedFor still names them, so that commit must not write a "guest" draft.
   useEffect(() => {
-    if (authLoading || user) return;
+    if (authLoading || user || loadedFor.current != null) return;
     if (courses.length) localStorage.setItem(KEYS.gpaDraft, JSON.stringify({ courses }));
     else localStorage.removeItem(KEYS.gpaDraft);
   }, [courses, user, authLoading]);
@@ -68,6 +76,7 @@ export function GPAProvider({ children }) {
     const list = await api("/api/grades/gpa/saved?limit=1");
     const latest = [...(list || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
     setSaved(latest);
+    remember("gpaRows", (latest?.courses || []).length || 4);
     return latest;
   }, []);
 
@@ -104,9 +113,13 @@ export function GPAProvider({ children }) {
         setCourses(latestCourses);
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setShownFor(user.id);
+      });
   }, [user, authLoading, fetchSaved]);
 
+  const ready = !authLoading && (!user || shownFor === user.id);
   const overall = useMemo(() => gpaOf(courses), [courses]);
   const major = useMemo(() => gpaOf(courses, true), [courses]);
   const dirty = useMemo(() => !sameCourses(courses, saved?.courses || []), [courses, saved]);
@@ -168,6 +181,7 @@ export function GPAProvider({ children }) {
       setCourses,
       saved,
       loading,
+      ready,
       saving,
       dirty,
       overall,
@@ -180,7 +194,7 @@ export function GPAProvider({ children }) {
       stashForLogin,
       ...actions,
     }),
-    [courses, saved, loading, saving, dirty, overall, major, hidden, conflict, save, discard, resolveConflict, stashForLogin, actions]
+    [courses, saved, loading, ready, saving, dirty, overall, major, hidden, conflict, save, discard, resolveConflict, stashForLogin, actions]
   );
 
   return <GPAContext.Provider value={value}>{children}</GPAContext.Provider>;

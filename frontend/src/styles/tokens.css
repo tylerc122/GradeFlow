@@ -1,12 +1,46 @@
 /*
  * GradeFlow design tokens.
- * Warm paper neutrals, near-black ink, one highlighter accent used sparingly
- * (your number, focus, the current step). Status colors stay low-chroma.
+ *
+ * The objects it borrows from: a teacher's record book (pale ledger rules, columns of
+ * numbers), a registrar's transcript (one plain institutional typeface, tabular figures),
+ * and the red pen that writes the grade at the top of a returned exam.
+ *
+ * Three ink roles and nothing else: blue-black ink for text and controls, ledger green for
+ * rules and paper, red pen for the one mark that matters on a screen (your grade, what you
+ * need, focus). No soft shadows; surfaces are separated by rules and whitespace.
  */
-:root {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+/*
+ * A stand-in sized to Libre Franklin, used for the moment before the web font arrives, so the
+ * swap doesn't re-wrap headings or widen numbers (measured: Franklin is 4.2% wider than Arial at
+ * regular weight, 0.9% at bold, with a 0.97/0.25 ascent/descent). Overrides scale with size-adjust.
+ */
+@font-face {
+  font-family: "Libre Franklin Fallback";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 100 549;
+  size-adjust: 104.2%;
+  ascent-override: 93.1%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
 
-  /* type scale (product: fixed rem) */
+@font-face {
+  font-family: "Libre Franklin Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 550 900;
+  size-adjust: 100.9%;
+  ascent-override: 96.1%;
+  descent-override: 24.8%;
+  line-gap-override: 0%;
+}
+
+:root {
+  /* Libre Franklin: Franklin Gothic is the face of American school forms, report cards and
+     newspapers' box scores. It has real tabular figures, and one family keeps it plain. */
+  --font-sans: "Libre Franklin Variable", "Libre Franklin Fallback", "Franklin Gothic Medium", "Helvetica Neue", ui-sans-serif, system-ui,
+    sans-serif;
+
+  /* type scale (product: fixed rem, ~1.2 steps; display steps for the numbers) */
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-base: 0.9375rem;
@@ -14,8 +48,9 @@
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
   --text-2xl: 1.75rem;
-  --text-3xl: 2.25rem;
-  --text-display: clamp(2.5rem, 1.6rem + 3.3vw, 4.15rem);
+  --text-3xl: 2.125rem;
+  --text-display: clamp(2.125rem, 1.45rem + 2.4vw, 3.25rem);
+  --text-figure: clamp(3.5rem, 2.4rem + 4vw, 5.5rem);
 
   /* spacing */
   --sp-1: 4px;
@@ -30,12 +65,13 @@
   --sp-16: 64px;
   --sp-24: 96px;
 
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
+  /* small radii: paper has corners */
+  --radius-sm: 3px;
+  --radius: 5px;
+  --radius-lg: 7px;
+  --radius-xl: 10px;
 
-  /* motion (from the animate skill: strong ease-out for UI, ease-in-out for on-screen moves) */
+  /* motion (animate skill: strong ease-out for UI, ease-in-out for on-screen moves) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -44,83 +80,97 @@
   --dur: 200ms;
   --dur-slow: 260ms;
 
-  --nav-h: 60px;
-  --content-max: 1180px;
+  --nav-h: 56px;
+  --content-max: 1120px;
+  --rule: 1px solid var(--line);
 }
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg: oklch(0.982 0.004 95);
-  --bg-elev: oklch(0.997 0.002 95);
-  --bg-sunken: oklch(0.963 0.005 95);
-  --bg-hover: oklch(0.95 0.006 95);
-  --line: oklch(0.912 0.006 95);
-  --line-strong: oklch(0.855 0.008 95);
-  --text: oklch(0.215 0.01 95);
-  --text-2: oklch(0.46 0.01 95);
-  --text-3: oklch(0.6 0.008 95);
-  --ink: oklch(0.215 0.01 95);
-  --ink-hover: oklch(0.3 0.01 95);
-  --on-ink: oklch(0.985 0.004 95);
+  /* paper: a breath of ledger green, not cream */
+  --bg: oklch(0.982 0.0045 150);
+  --bg-elev: oklch(0.993 0.003 150);
+  --bg-sunken: oklch(0.963 0.007 155);
+  --bg-hover: oklch(0.952 0.009 158);
+  --line: oklch(0.9 0.016 165);
+  --line-strong: oklch(0.82 0.02 168);
+  /* ink: blue-black, like a ballpoint */
+  --text: oklch(0.255 0.028 262);
+  --text-2: oklch(0.45 0.022 258);
+  --text-3: oklch(0.585 0.016 252);
+  --ink: oklch(0.255 0.028 262);
+  --ink-hover: oklch(0.33 0.03 262);
+  --on-ink: oklch(0.985 0.004 150);
+  --rule-ink: var(--ink);
 
-  --accent: oklch(0.91 0.165 118);
-  --accent-soft: oklch(0.955 0.08 118);
-  --accent-text: oklch(0.46 0.12 128);
-  --on-accent: oklch(0.24 0.04 120);
-  --focus: oklch(0.62 0.16 128);
+  /* red pen */
+  --pen: oklch(0.545 0.19 27);
+  --pen-soft: oklch(0.955 0.025 27);
+  --pen-text: oklch(0.5 0.18 27);
 
-  --good: oklch(0.56 0.11 158);
-  --good-soft: oklch(0.95 0.035 158);
-  --warn: oklch(0.64 0.13 70);
-  --warn-soft: oklch(0.96 0.045 80);
-  --bad: oklch(0.56 0.17 28);
-  --bad-soft: oklch(0.96 0.03 28);
-  --info: oklch(0.55 0.1 245);
-  --info-soft: oklch(0.955 0.025 245);
+  /* kept names so components don't fork: the accent IS the pen */
+  --accent: var(--pen);
+  --accent-soft: var(--pen-soft);
+  --accent-text: var(--pen-text);
+  --on-accent: oklch(0.985 0.006 27);
+  --focus: oklch(0.52 0.14 258);
 
-  --shadow-sm: 0 1px 0 oklch(0.2 0.01 95 / 0.04), 0 1px 2px oklch(0.2 0.01 95 / 0.06);
-  --shadow: 0 1px 0 oklch(0.2 0.01 95 / 0.04), 0 2px 6px -1px oklch(0.2 0.01 95 / 0.07),
-    0 12px 28px -12px oklch(0.2 0.01 95 / 0.12);
-  --shadow-lg: 0 1px 0 oklch(0.2 0.01 95 / 0.04), 0 8px 20px -6px oklch(0.2 0.01 95 / 0.1),
-    0 32px 64px -24px oklch(0.2 0.01 95 / 0.22);
-  --highlight-edge: inset 0 1px 0 oklch(1 0 0 / 0.6);
-  --scrim: oklch(0.2 0.01 95 / 0.32);
+  --good: oklch(0.5 0.09 160);
+  --good-soft: oklch(0.95 0.03 160);
+  --warn: oklch(0.58 0.12 65);
+  --warn-soft: oklch(0.96 0.04 80);
+  --bad: var(--pen);
+  --bad-soft: var(--pen-soft);
+  --info: oklch(0.52 0.1 250);
+  --info-soft: oklch(0.955 0.02 250);
+
+  --shadow-sm: none;
+  --shadow: 0 1px 0 oklch(0.25 0.03 262 / 0.04);
+  --shadow-lg: 0 18px 40px -20px oklch(0.25 0.03 262 / 0.28), 0 0 0 1px oklch(0.25 0.03 262 / 0.06);
+  --highlight-edge: none;
+  --scrim: oklch(0.25 0.03 262 / 0.28);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: oklch(0.168 0.005 95);
-  --bg-elev: oklch(0.205 0.006 95);
-  --bg-sunken: oklch(0.148 0.005 95);
-  --bg-hover: oklch(0.245 0.006 95);
-  --line: oklch(0.275 0.006 95);
-  --line-strong: oklch(0.34 0.007 95);
-  --text: oklch(0.955 0.004 95);
-  --text-2: oklch(0.74 0.007 95);
-  --text-3: oklch(0.575 0.007 95);
-  --ink: oklch(0.945 0.005 95);
-  --ink-hover: oklch(0.88 0.006 95);
-  --on-ink: oklch(0.18 0.006 95);
+  /* the same book under a desk lamp: ink-blue paper, chalky text */
+  --bg: oklch(0.19 0.014 258);
+  --bg-elev: oklch(0.215 0.015 258);
+  --bg-sunken: oklch(0.17 0.013 258);
+  --bg-hover: oklch(0.25 0.016 258);
+  --line: oklch(0.29 0.014 255);
+  --line-strong: oklch(0.37 0.016 255);
+  --text: oklch(0.935 0.008 230);
+  --text-2: oklch(0.74 0.012 240);
+  --text-3: oklch(0.585 0.013 245);
+  --ink: oklch(0.935 0.008 230);
+  --ink-hover: oklch(0.86 0.01 230);
+  --on-ink: oklch(0.2 0.015 258);
+  --rule-ink: oklch(0.62 0.014 245);
 
-  --accent: oklch(0.9 0.165 118);
-  --accent-soft: oklch(0.32 0.06 118);
-  --accent-text: oklch(0.88 0.15 118);
-  --on-accent: oklch(0.22 0.04 120);
-  --focus: oklch(0.86 0.15 118);
+  --pen: oklch(0.7 0.155 26);
+  --pen-soft: oklch(0.3 0.055 26);
+  --pen-text: oklch(0.76 0.13 26);
 
-  --good: oklch(0.76 0.12 158);
-  --good-soft: oklch(0.29 0.04 158);
-  --warn: oklch(0.8 0.12 75);
+  --accent: var(--pen);
+  --accent-soft: var(--pen-soft);
+  --accent-text: var(--pen-text);
+  --on-accent: oklch(0.2 0.03 26);
+  --focus: oklch(0.76 0.11 250);
+
+  --good: oklch(0.76 0.1 160);
+  --good-soft: oklch(0.29 0.04 160);
+  --warn: oklch(0.8 0.11 75);
   --warn-soft: oklch(0.3 0.045 75);
-  --bad: oklch(0.72 0.14 28);
-  --bad-soft: oklch(0.29 0.05 28);
+  --bad: var(--pen);
+  --bad-soft: var(--pen-soft);
   --info: oklch(0.76 0.09 245);
   --info-soft: oklch(0.28 0.035 245);
 
-  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
-  --shadow: 0 2px 6px -1px oklch(0 0 0 / 0.35), 0 16px 32px -16px oklch(0 0 0 / 0.5);
-  --shadow-lg: 0 10px 24px -8px oklch(0 0 0 / 0.45), 0 36px 72px -24px oklch(0 0 0 / 0.65);
-  --highlight-edge: inset 0 1px 0 oklch(1 0 0 / 0.05);
-  --scrim: oklch(0.08 0.004 95 / 0.6);
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-lg: 0 20px 48px -20px oklch(0 0 0 / 0.6), 0 0 0 1px oklch(1 0 0 / 0.06);
+  --highlight-edge: none;
+  --scrim: oklch(0.1 0.01 258 / 0.6);
 }

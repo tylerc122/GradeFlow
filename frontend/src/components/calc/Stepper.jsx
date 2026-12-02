@@ -1,8 +1,12 @@
-import { motion } from "motion/react";
-import { Check } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
-/** Step indicator. Done steps are clickable to jump back; the bar under it fills as you go. */
+/**
+ * The four steps as a row of tabs on a rule, like the section tabs of a record book.
+ * Done steps are links back; the ink underline slides to wherever you are, so moving
+ * between steps reads as one strip of paper, not four pages.
+ */
 export default function Stepper({ steps, current, onJump, skipped = [] }) {
+  const reduce = useReducedMotion();
   return (
     <nav className="stepper" aria-label="Progress">
       <ol>
@@ -18,23 +22,23 @@ export default function Stepper({ steps, current, onJump, skipped = [] }) {
                 onClick={() => canJump && onJump(i)}
                 aria-current={state === "current" ? "step" : undefined}
               >
-                <span className="stepper-dot tnum" aria-hidden>
-                  {state === "done" && !isSkipped ? <Check /> : i + 1}
+                <span className="stepper-n tnum" aria-hidden>
+                  {i + 1}
                 </span>
                 <span className="stepper-label">{label}</span>
+                {isSkipped && <span className="visually-hidden"> (skipped)</span>}
               </button>
+              {state === "current" && (
+                <motion.span
+                  layoutId="stepper-underline"
+                  className="stepper-underline"
+                  transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.42, bounce: 0 }}
+                />
+              )}
             </li>
           );
         })}
       </ol>
-      <div className="stepper-track" aria-hidden>
-        <motion.div
-          className="stepper-fill"
-          initial={false}
-          animate={{ scaleX: steps.length > 1 ? current / (steps.length - 1) : 1 }}
-          transition={{ duration: 0.5, ease: [0.77, 0, 0.175, 1] }}
-        />
-      </div>
     </nav>
   );
 }

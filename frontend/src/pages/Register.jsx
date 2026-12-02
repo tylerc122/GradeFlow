@@ -7,7 +7,7 @@ import { useAuth } from "../state/auth";
 import { safeFrom } from "../lib/nav";
 
 export default function Register() {
-  const { register, googleLogin } = useAuth();
+  const { register} = useAuth();
   const nav = useNavigate();
   const loc = useLocation();
   const [f, setF] = useState({ name: "", email: "", password: "", confirm: "" });
@@ -51,7 +51,7 @@ export default function Register() {
         </>
       }
     >
-      <GoogleButton onClick={googleLogin}>Sign up with Google</GoogleButton>
+      <GoogleButton>Sign up with Google</GoogleButton>
       <div className="auth-or">or with email</div>
       <form className="auth-form" onSubmit={submit} noValidate>
         <div className="field">
