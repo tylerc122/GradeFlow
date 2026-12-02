@@ -46,7 +46,7 @@
 
 .saved-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 18px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-5);
   min-height: 76px;
@@ -91,20 +91,17 @@
 }
 
 .saved-letter {
-  font-size: var(--text-xs);
-  font-weight: 650;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line);
-  color: var(--text-2);
-  transform: translateY(-2px);
+  display: inline-block;
+  width: 2.2em;
+  text-align: right;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-3);
 }
 
-.saved-grade[data-tone="good"] .saved-letter {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: transparent;
+.saved-grade[data-tone="bad"] {
+  color: var(--pen-text);
 }
 
 .saved-go {

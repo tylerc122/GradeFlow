@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import AnimatedNumber from "../components/ui/AnimatedNumber";
 import Button from "../components/ui/Button";
+import PenRing from "../components/ui/PenRing";
 import Dialog from "../components/ui/Dialog";
 import { useAuth } from "../state/auth";
 import { useGPA } from "../state/gpa";
@@ -84,8 +85,8 @@ function Stat({ label, value, sub, hidden }) {
     <div className="gpa-stat">
       <span className="gpa-stat-label">{label}</span>
       <span className="gpa-stat-value">
-        <AnimatedNumber value={value} decimals={2} fallback="–" />
-        {value != null && <span className="gpa-stat-letter">{gpaToLetter(value)}</span>}
+        <AnimatedNumber value={value} decimals={2} fallback="–.––" className={value == null ? "gpa-stat-empty" : undefined} />
+        {value != null && <PenRing className="gpa-stat-letter">{gpaToLetter(value)}</PenRing>}
       </span>
       <span className="faint gpa-stat-sub">{hidden ? "" : sub}</span>
     </div>
@@ -134,7 +135,7 @@ export default function GPA() {
       </header>
 
       <div className="gpa-layout">
-        <section className="gpa-courses panel" aria-label="Courses">
+        <section className="gpa-courses" aria-label="Courses">
           {g.courses.length > 0 && (
             <div className="course course-head" aria-hidden>
               <span>Course</span>
@@ -178,7 +179,7 @@ export default function GPA() {
           </div>
         </section>
 
-        <aside className="gpa-summary panel" aria-label="Your GPA">
+        <aside className="gpa-summary" aria-label="Your GPA">
           <Stat label="Overall GPA" value={g.overall?.gpa ?? null} sub={g.overall ? `${+g.overall.credits.toFixed(2)} credits counted` : "Add a course"} />
           <hr className="divider" />
           <Stat

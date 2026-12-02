@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, Plus, Search, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import Button from "../components/ui/Button";
 import Dialog from "../components/ui/Dialog";
 import { api } from "../lib/api";
@@ -146,7 +146,7 @@ export default function SavedList() {
                   exit={{ opacity: 0, transition: { duration: 0.14 } }}
                   className="saved-item"
                 >
-                  <Link to={`/grades/${c.id}`} className="saved-row">
+                  <Link to={`/grades/${c.id}`} className="saved-row" state={{ preview: c }} viewTransition>
                     <span className="saved-main">
                       <span className="saved-name">
                         {c.name}
@@ -161,7 +161,6 @@ export default function SavedList() {
                       {g.text}
                       {g.letter && <span className="saved-letter">{g.letter}</span>}
                     </span>
-                    <ArrowUpRight className="saved-go" aria-hidden />
                   </Link>
                   <button type="button" className="icon-btn danger saved-del" aria-label={`Delete ${c.name}`} onClick={() => setConfirm(c)}>
                     <Trash2 aria-hidden />
