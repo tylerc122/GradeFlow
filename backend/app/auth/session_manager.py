@@ -43,21 +43,45 @@ def proxy_secret_ok(provided: Optional[str]) -> bool:
     return hmac.compare_digest(provided.encode("utf-8"), config.PROXY_SECRET.encode("utf-8"))
 
 
+def ip_key(addr: str) -> str:
+    """
+    What a rate limit is keyed by for one address. IPv4 is the address itself (/32). IPv6 is its /64:
+    one subscriber normally gets a whole /64 (often far more), so keying by the full address would
+    let anyone rotate the low 64 bits and get a fresh bucket per request. IPv4-mapped IPv6
+    (::ffff:1.2.3.4) counts as the IPv4 address. Anything unparseable is returned as is.
+    """
+    try:
+        ip = ipaddress.ip_address(addr.strip())
+    except (ValueError, AttributeError):
+        return addr
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network(f"{ip}/64", strict=False))
+    return str(ip)
+
+
 def client_ip(request: Request) -> str:
     """
-    The visitor's IP for rate limiting. Requests arrive browser -> Vercel -> Cloudflare -> api, so
-    the peer (and CF-Connecting-IP) is Vercel's. The Vercel middleware puts the visitor's IP in
-    X-GF-Client-IP, and that's only believed when the request also carries the proxy secret.
-    Anything else falls back to the direct peer.
+    The visitor IP for rate limiting. Requests arrive browser -> Vercel -> Cloudflare -> api, so the
+    peer (and CF-Connecting-IP) is Vercel. On an external rewrite Vercel sets X-Real-IP to the
+    visitor itself (vercel.json also deletes every client x-gf-* header and sets the proxy secret),
+    and the Vite dev proxy sends X-Real-IP and X-GF-Client-IP. Either is only believed when the
+    request carries the proxy secret: X-Real-IP first, then X-GF-Client-IP, then the direct peer.
+    X-Forwarded-For is never read (its first entry is whatever the client wrote).
+    IPv6 comes back as its /64 (see ip_key), so every per-IP limit treats one /64 as one client.
     """
-    peer = request.client.host if request.client else "unknown"
+    peer = ip_key(request.client.host) if request.client else "unknown"
     if not proxy_secret_ok(request.headers.get("x-gf-proxy-secret")):
         return peer
-    claimed = request.headers.get("x-gf-client-ip", "").strip()
-    try:
-        return str(ipaddress.ip_address(claimed))
-    except ValueError:
-        return peer
+    for header in ("x-real-ip", "x-gf-client-ip"):
+        claimed = request.headers.get(header, "").strip()
+        try:
+            ipaddress.ip_address(claimed)
+        except ValueError:
+            continue
+        return ip_key(claimed)
+    return peer
 
 
 class RateLimiter:

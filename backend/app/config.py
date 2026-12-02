@@ -76,7 +76,8 @@ if _db_password and not DATABASE_URL.startswith("sqlite"):
 
 # Every /api request has to carry this shared secret in X-GF-Proxy-Secret. Only the Vercel
 # middleware (and the dev Vite proxy) know it, so the tunnel hostname is useless on its own,
-# and only a request that carries it may name the visitor's IP in X-GF-Client-IP.
+# and only a request that carries it may name the visitor's IP (X-Real-IP, set by Vercel, or
+# X-GF-Client-IP from the dev proxy).
 PROXY_SECRET = _secret("GF_PROXY_SECRET")
 if not PROXY_SECRET and not _RELAXED:
     sys.exit("GF_PROXY_SECRET must be set outside development")
