@@ -63,10 +63,17 @@
   max-width: 30rem;
 }
 
+/* the grade block holds one width whatever it says: label text and digit count change as you
+   type, and the course title beside it shouldn't re-wrap because of that */
 .sheet-grade {
   display: grid;
   justify-items: end;
   flex: none;
+  width: 19.5rem;
+}
+
+.sheet-grade-label {
+  white-space: nowrap;
 }
 
 .sheet-grade-label {
@@ -82,6 +89,9 @@
 }
 
 .sheet-grade-num {
+  /* room for 100.0 */
+  min-width: 5ch;
+  text-align: right;
   font-size: var(--text-figure);
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -90,14 +100,27 @@
 
 .sheet-grade-letter {
   font-size: var(--text-2xl);
+  width: 2.6em;
 }
 
-.sheet-cell {
+.sheet-table {
+  table-layout: fixed;
+}
+
+.sheet-col-w {
+  width: 5.5rem;
+}
+
+.sheet-col-avg {
   width: 8.5rem;
 }
 
+.sheet-col-pts {
+  width: 5.5rem;
+}
+
 .sheet-cell .cell-input {
-  max-width: 6rem;
+  max-width: 5.5rem;
   margin-left: auto;
   display: block;
 }
@@ -116,12 +139,12 @@
   font-weight: 600;
 }
 
+/* question on one line, answer on the next, each at a fixed height: the three answers are
+   different lengths and only one has a big number in it */
 .sheet-need {
   margin-top: var(--sp-6);
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-3);
+  display: grid;
+  gap: var(--sp-2);
   font-size: var(--text-lg);
 }
 
@@ -162,6 +185,8 @@
 
 .sheet-need-a {
   color: var(--text-2);
+  line-height: 2.25rem;
+  min-height: 2.25rem;
 }
 
 .sheet-need-num {
@@ -297,9 +322,23 @@
   }
   .sheet-grade {
     justify-items: start;
+    width: auto;
   }
-  .sheet-cell {
+  .sheet-grade-num {
+    text-align: left;
+  }
+  .sheet-col-w {
+    width: 3.75rem;
+  }
+  .sheet-col-avg {
     width: 6rem;
+  }
+  .sheet-col-pts {
+    width: 4rem;
+  }
+  /* two lines held on small screens, where the long answer wraps */
+  .sheet-need-a {
+    min-height: 4.5rem;
   }
   .sheet-table th:nth-child(2),
   .sheet-table td:nth-child(2) {

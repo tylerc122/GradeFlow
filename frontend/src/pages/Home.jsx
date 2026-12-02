@@ -72,6 +72,13 @@ function Worksheet() {
       </header>
 
       <table className="ledger sheet-table">
+        {/* fixed columns: a number that gets a digit longer can't re-flow the table */}
+        <colgroup>
+          <col />
+          <col className="sheet-col-w" />
+          <col className="sheet-col-avg" />
+          <col className="sheet-col-pts" />
+        </colgroup>
         <thead>
           <tr>
             <th scope="col">Category</th>
