@@ -167,8 +167,8 @@ class CSRFOriginMiddleware:
     State-changing requests must come from one of our own origins.
 
     Browsers send Origin on every cross-origin request and on same-origin POST/PUT/PATCH/DELETE,
-    and the Vercel rewrite passes it through. Referer is the fallback for the rare client that
-    leaves Origin out. A request with neither is refused. Together with SameSite=Lax cookies this
+    and the Vercel rewrite passes it through. Referer is the fallback only for the rare client that
+    leaves Origin out entirely; an explicit `Origin: null` is refused. A request with neither is refused. Together with SameSite=Lax cookies this
     stops another site from making a signed-in user's browser change their data.
     """
 
@@ -180,8 +180,11 @@ class CSRFOriginMiddleware:
             return await self.app(scope, receive, send)
 
         headers = {k: v for k, v in scope.get("headers", []) if k in (b"origin", b"referer")}
-        origin = headers.get(b"origin", b"").decode("latin-1").strip().lower()
-        if not origin or origin == "null":
+        if b"origin" in headers:
+            # an Origin header, even an empty one or "null" (sandboxed frames, data: URLs,
+            # cross-origin redirects), is the browser's answer: never second-guess it with Referer
+            origin = headers[b"origin"].decode("latin-1").strip().lower()
+        else:
             origin = _origin_of(headers.get(b"referer", b"").decode("latin-1"))
         if origin not in ALLOWED_ORIGINS:
             return await _send_json(send, 403, "Cross-site request blocked")

@@ -4,7 +4,7 @@ Controls authentication routes.
 import logging
 import time
 from typing import Optional
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -187,19 +187,43 @@ def get_current_user(
         "timezone": user.timezone
     }
 
-@router.get("/google/login")
-async def google_login(request: Request):
-    """Initiate Google OAuth login flow"""
+async def _start_google(request: Request, timezone: Optional[str]):
     if not GOOGLE_ENABLED:
         raise HTTPException(status_code=503, detail="Google sign-in isn't available right now")
     session_manager.rate_limiter.limit_request(request, max_requests=30, period=60, bucket="oauth")
 
-    # carried to the callback in the signed, short-lived OAuth state cookie
+    # carried to the callback in the signed, short-lived OAuth state cookie. The timezone is only
+    # ever used for a brand new account (or one that never set one), see link_google_user
     request.session.clear()
-    request.session["timezone"] = clean_timezone(request.query_params.get("timezone"))
+    request.session["timezone"] = clean_timezone(timezone)
 
     # authlib stores state + nonce in request.session and checks them on the callback
     return await oauth.google.authorize_redirect(request, config.GOOGLE_REDIRECT_URI)
+
+
+@router.get("/google/login")
+async def google_login(request: Request):
+    """
+    Start Google sign-in with a plain link. Any site can send a browser here, so the callback never
+    swaps an existing session for a different account and never changes an existing account's
+    timezone. POST /google/login is the CSRF-checked way to start it.
+    """
+    return await _start_google(request, request.query_params.get("timezone"))
+
+
+@router.post("/google/login")
+async def google_login_post(request: Request):
+    """
+    Start Google sign-in from a form POST on our own site (the CSRF middleware checks Origin).
+    Body: application/x-www-form-urlencoded with an optional timezone field.
+    """
+    timezone = request.query_params.get("timezone")
+    if "application/x-www-form-urlencoded" in request.headers.get("content-type", ""):
+        body = (await request.body())[:2048].decode("utf-8", "replace")
+        timezone = (parse_qs(body).get("timezone") or [timezone])[0]
+    redirect = await _start_google(request, timezone)
+    redirect.status_code = 303  # the browser follows with a GET to Google
+    return redirect
 
 def _frontend_redirect(path: str) -> RedirectResponse:
     # FRONTEND_URL comes from config only, path is a validated local path
@@ -213,7 +237,8 @@ def link_google_user(db: Session, google_id: str, email: str, name: Optional[str
     """
     user = db.query(User).filter(User.google_id == google_id).first()
     if user:
-        if timezone != "UTC" and user.timezone != timezone:
+        # the timezone came from a GET any site can trigger, so it only fills one that was never set
+        if timezone != "UTC" and (not user.timezone or user.timezone == "UTC"):
             user.timezone = timezone
             db.commit()
         return user
@@ -231,6 +256,9 @@ def link_google_user(db: Session, google_id: str, email: str, name: Optional[str
         session_manager.end_all_sessions(user.id, db)
         user.hashed_password = None
         user.google_id = google_id
+        # the name was typed by whoever registered first, Google's is the owner's
+        if name:
+            user.name = name
         user.profile_picture = picture
         if not user.timezone or user.timezone == "UTC":
             user.timezone = timezone
@@ -273,6 +301,15 @@ async def google_callback(
     picture = user_info.get("picture")
     if picture and (not picture.startswith("https://") or len(picture) > 2048):
         picture = None
+
+    # already signed in here as someone else: a cross-site link to /google/login must not quietly
+    # switch the browser to another account, so keep the current session and refuse
+    current_id = session_manager.get_user_id(request, db)
+    if current_id is not None:
+        current = db.query(User).filter(User.id == current_id).first()
+        if current is None or current.google_id != google_id:
+            log.info("google oauth: browser already signed in as another user, keeping that session")
+            return _frontend_redirect(config.FRONTEND_ERROR_PATH)
 
     try:
         user = link_google_user(db, google_id, email, name, picture, timezone)

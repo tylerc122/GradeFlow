@@ -22,8 +22,7 @@ log = logging.getLogger("gradeflow.parser")
 # regex scan linear. The assignment cap bounds work (and OpenAI batches) per request.
 MAX_LINE_CHARS = 500
 MAX_ASSIGNMENTS = 1000
-MAX_OPENAI_BATCHES = 20
-OPENAI_DEADLINE_SECONDS = 30
+OPENAI_DEADLINE_SECONDS = 20
 # CPU-bound parses allowed at once. The API is one process, so more would just queue on the GIL;
 # past this a request gets a 503 right away instead of piling up behind the others.
 MAX_CONCURRENT_PARSES = 2
@@ -34,7 +33,15 @@ class ParserBusy(Exception):
     """Every parse slot is taken."""
 
 
-async def parse_blackboard_grades(raw_text: str, available_categories: Optional[List[str]] = None) -> list[Assignment]:
+async def parse_blackboard_grades(
+    raw_text: str,
+    available_categories: Optional[List[str]] = None,
+    openai_quota_keys: Optional[List[str]] = None,
+) -> list[Assignment]:
+    """
+    openai_quota_keys: who the OpenAI calls are charged to (the caller's IP /64 and account).
+    None means no OpenAI at all, which is what anonymous callers get.
+    """
     # the regex scan and rule matching run in a worker thread so they never stall the event
     # loop (every other request), and only a couple at a time
     if _parse_slots.locked():
@@ -43,7 +50,9 @@ async def parse_blackboard_grades(raw_text: str, available_categories: Optional[
         assignments, pending_assignments, category_matcher = await run_in_threadpool(
             _parse_and_match, raw_text, available_categories
         )
-    return await _categorize_pending(assignments, pending_assignments, category_matcher, available_categories)
+    return await _categorize_pending(
+        assignments, pending_assignments, category_matcher, available_categories, openai_quota_keys
+    )
 
 
 def _parse_and_match(raw_text: str, available_categories: Optional[List[str]]):
@@ -154,66 +163,38 @@ def _parse_and_match(raw_text: str, available_categories: Optional[List[str]]):
     return assignments, pending_assignments, category_matcher
 
 
-async def _categorize_pending(assignments, pending_assignments, category_matcher, available_categories):
-    # Process pending assignments with OpenAI in batches
-    if pending_assignments:
-        batch_size = 5
-        started = time.monotonic()
-        for batch_no, i in enumerate(range(0, len(pending_assignments), batch_size)):
-            if batch_no >= MAX_OPENAI_BATCHES or time.monotonic() - started > OPENAI_DEADLINE_SECONDS:
-                # past the cap, the rest keep their rule-based guess
-                for assignment, _ in pending_assignments[i:]:
-                    category_match = category_matcher.match_category(assignment.name, assignment.assignment_type)
-                    assignment.suggested_category = category_match.category
-                    assignment.category_confidence = category_match.confidence
-                    assignment.match_reasons = category_match.match_reasons
-                    assignments.append(assignment)
-                break
-            batch = pending_assignments[i:i + batch_size]
-            batch_inputs = [info for _, info in batch]
-            try:
-                # Use the shared instance for caching benefits
-                results = await openai_categorizer.suggest_categories_batch(
-                    batch_inputs, 
-                    available_categories
-                )
-                
-                # Update assignments with OpenAI results
-                for (assignment, _), (category, confidence, reasons) in zip(batch, results):
-                    # Only use OpenAI's suggestion if it's confident (>= 0.7)
-                    if category and confidence >= 0.7:
-                        assignment.suggested_category = category
-                        assignment.category_confidence = confidence
-                        assignment.match_reasons = ["openai:" + reason for reason in reasons]
-                    else:
-                        # If OpenAI isn't confident, revert to rule-based
-                        category_match = category_matcher.match_category(
-                            assignment.name, 
-                            assignment.assignment_type
-                        )
-                        if category_match.confidence > 0:
-                            assignment.suggested_category = category_match.category
-                            assignment.category_confidence = category_match.confidence
-                            assignment.match_reasons = ["openai_fallback:" + reason for reason in category_match.match_reasons]
-                        else:
-                            # If rule-based also has zero confidence, don't suggest
-                            assignment.suggested_category = None
-                            assignment.category_confidence = 0.0
-                            assignment.match_reasons = ["low_confidence:both_methods_uncertain"]
-                    
-                    assignments.append(assignment)
-                    
-            except Exception as e:
-                log.warning("OpenAI categorization failed: %s", type(e).__name__)
-                # Fall back to rule-based results
-                for assignment, _ in batch:
-                    category_match = category_matcher.match_category(
-                        assignment.name, 
-                        assignment.assignment_type
-                    )
-                    assignment.suggested_category = category_match.category
-                    assignment.category_confidence = category_match.confidence
-                    assignment.match_reasons = ["fallback:" + reason for reason in category_match.match_reasons]
-                    assignments.append(assignment)
+async def _categorize_pending(assignments, pending_assignments, category_matcher, available_categories,
+                              openai_quota_keys=None):
+    """Low-confidence assignments: ask OpenAI (signed-in callers only), else keep the rule-based guess."""
+    if not pending_assignments:
+        return assignments
+    results = [(None, 0.0, [])] * len(pending_assignments)
+    if openai_quota_keys and openai_categorizer.client is not None:
+        try:
+            results = await openai_categorizer.suggest_categories(
+                [info for _, info in pending_assignments],
+                available_categories,
+                quota_keys=openai_quota_keys,
+                deadline=time.monotonic() + OPENAI_DEADLINE_SECONDS,
+            )
+        except Exception as e:
+            log.warning("OpenAI categorization failed: %s", type(e).__name__)
 
+    # one result per pending assignment, in this request's own order
+    for (assignment, _), (category, confidence, reasons) in zip(pending_assignments, results):
+        if category and confidence >= 0.7:
+            assignment.suggested_category = category
+            assignment.category_confidence = confidence
+            assignment.match_reasons = ["openai:" + reason for reason in reasons]
+        else:
+            m = category_matcher.match_category(assignment.name, assignment.assignment_type)
+            if m.confidence > 0:
+                assignment.suggested_category = m.category
+                assignment.category_confidence = m.confidence
+                assignment.match_reasons = ["openai_fallback:" + r for r in m.match_reasons]
+            else:
+                assignment.suggested_category = None
+                assignment.category_confidence = 0.0
+                assignment.match_reasons = ["low_confidence:both_methods_uncertain"]
+        assignments.append(assignment)
     return assignments

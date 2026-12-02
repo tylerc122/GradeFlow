@@ -20,6 +20,9 @@ MAX_COURSES = 100
 MAX_SHORT_STR = 100
 MAX_MATCH_REASONS = 20
 MAX_SAVE_BYTES = 256 * 1024
+# biggest magnitude any saved number may have. Far past any real score or point total, and small
+# enough that sums and percentages over a whole account can never overflow to inf
+MAX_ABS_NUMBER = 10**15
 
 
 def bad_request(detail: str):
@@ -50,20 +53,21 @@ def clean_number(value: Any, field: str = "value", default: Any = 0) -> Any:
         return default
     if isinstance(value, bool):
         bad_request(f"{field} must be a number")
-    if isinstance(value, int) and abs(value) > 10**15:
-        bad_request(f"{field} must be a smaller number")
     if isinstance(value, (int, float)):
-        if not math.isfinite(value):
+        if isinstance(value, float) and not math.isfinite(value):
             bad_request(f"{field} must be a finite number")
+        if abs(value) > MAX_ABS_NUMBER:
+            bad_request(f"{field} must be a smaller number")
         return value
     if isinstance(value, str) and len(value) <= 32:
         if value.strip() == "":
             return value
         try:
-            if math.isfinite(float(value)):
-                return value
+            n = float(value)
         except ValueError:
-            pass
+            n = None
+        if n is not None and math.isfinite(n) and abs(n) <= MAX_ABS_NUMBER:
+            return value
     bad_request(f"{field} must be a number")
 
 
@@ -128,7 +132,7 @@ def clean_categories(raw: Any) -> list[dict]:
             weight = float(weight)
         except (ValueError, OverflowError):
             bad_request("category weight must be a number")
-        if not math.isfinite(weight):
+        if not math.isfinite(weight) or abs(weight) > MAX_ABS_NUMBER:
             bad_request("category weight must be a number")
         assignments = clean_list(cat.get("assignments"), "assignments", MAX_ASSIGNMENTS_PER_CATEGORY)
         cleaned.append({"name": name, "weight": weight, "assignments": [clean_assignment(a) for a in assignments]})
@@ -198,11 +202,17 @@ def clean_raw_data(value: Any, default: str) -> str:
 # summaries
 
 def _num(value: Any) -> Optional[float]:
+    """A finite float from a stored value, or None (old rows can hold anything, \"nan\" included)."""
+    if isinstance(value, bool):
+        return None
     try:
         n = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return n if math.isfinite(n) else None
+
+
+finite = _num
 
 
 def category_grade(assignments) -> Optional[float]:
@@ -215,7 +225,10 @@ def category_grade(assignments) -> Optional[float]:
             continue
         earned += s
         possible += t
-    return (earned / possible * 100) if possible > 0 else None
+    if not (possible > 0 and math.isfinite(earned) and math.isfinite(possible)):
+        return None
+    grade = earned / possible * 100
+    return grade if math.isfinite(grade) else None
 
 
 def build_summary(results: Optional[dict], categories: list[dict]) -> dict:
