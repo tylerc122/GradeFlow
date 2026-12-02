@@ -279,7 +279,7 @@ export default function Calculator() {
                   Try sample grades
                 </Button>
               )}
-              <Button variant="primary" iconRight={ArrowRight} onClick={next} loading={busy}>
+              <Button variant="primary" iconRight={ArrowRight} onClick={next} loading={busy} className="calc-next">
                 {step === 2 ? "See my grade" : step === 1 && state.mode === "manual" ? "See my grade" : "Continue"}
               </Button>
             </div>

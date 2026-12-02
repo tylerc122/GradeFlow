@@ -206,21 +206,18 @@ export default function Categorize({ categories, setCategories, uncategorized, s
           </p>
         </div>
         <div className="categorize-actions">
-          {suggestable.length > 0 && (
-            <Button variant="primary" onClick={applySuggestions}>
-              Sort {suggestable.length} for me
-            </Button>
-          )}
-          {uncategorized.length > 0 && (
-            <Button
-              variant="ghost"
-              onClick={() =>
-                setSelected((s) => (s.size === uncategorized.length ? new Set() : new Set(uncategorized.map((a) => a._id))))
-              }
-            >
-              {selected.size === uncategorized.length ? "Clear selection" : "Select all unsorted"}
-            </Button>
-          )}
+          <Button variant="primary" onClick={applySuggestions} disabled={!suggestable.length}>
+            {suggestable.length ? <>Sort <span className="tnum">{suggestable.length}</span> for me</> : "Nothing to guess"}
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={!uncategorized.length}
+            onClick={() =>
+              setSelected((s) => (s.size === uncategorized.length ? new Set() : new Set(uncategorized.map((a) => a._id))))
+            }
+          >
+            {uncategorized.length && selected.size === uncategorized.length ? "Clear selection" : "Select all unsorted"}
+          </Button>
         </div>
       </div>
 

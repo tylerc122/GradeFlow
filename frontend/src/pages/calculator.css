@@ -1,10 +1,13 @@
+/* Every step sits in the same full-width container, so the title and the step tabs don't slide
+   sideways when the results step needs more room; the narrower steps cap their own width. */
 .calc {
-  max-width: 920px;
   padding-bottom: var(--sp-12);
 }
 
-.calc.calc-wide {
-  max-width: var(--content-max);
+.calc:not(.calc-wide) .calc-stage,
+.calc:not(.calc-wide) .calc-nav,
+.calc:not(.calc-wide) .calc-error {
+  max-width: 920px;
 }
 
 .calc-head {
@@ -163,6 +166,11 @@
 .calc-nav-right {
   display: flex;
   gap: var(--sp-2);
+}
+
+/* wide enough for its longest label ("See my grade"), so it doesn't change size under your cursor */
+.calc-next {
+  min-width: 9.25rem;
 }
 
 .calc-foot {
@@ -378,10 +386,16 @@
 }
 
 /* ---------- Categorize ---------- */
+/* both buttons always render (disabled when there's nothing to do), at fixed widths, so the
+   one you reach for next doesn't jump when the other one goes away */
 .categorize-actions {
   display: flex;
   gap: var(--sp-2);
   flex-wrap: wrap;
+}
+
+.categorize-actions .btn {
+  min-width: 9.5rem;
 }
 
 .sort-progress {
