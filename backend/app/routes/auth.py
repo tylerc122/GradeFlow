@@ -205,6 +205,43 @@ def _frontend_redirect(path: str) -> RedirectResponse:
     # FRONTEND_URL comes from config only, path is a validated local path
     return RedirectResponse(url=f"{config.FRONTEND_URL}{path}", status_code=302)
 
+def link_google_user(db: Session, google_id: str, email: str, name: Optional[str],
+                     picture: Optional[str], timezone: str) -> Optional[User]:
+    """
+    The user a verified Google sign-in belongs to, creating or linking as needed (and committing).
+    None means refuse the sign-in: the email's account is already linked to a different Google account.
+    """
+    user = db.query(User).filter(User.google_id == google_id).first()
+    if user:
+        if timezone != "UTC" and user.timezone != timezone:
+            user.timezone = timezone
+            db.commit()
+        return user
+
+    user = find_user_by_email(db, email)
+    if user and user.google_id:
+        # already linked to another Google account (a different sub): never relink it
+        log.warning("google oauth: user %s is linked to a different google account, refusing", user.id)
+        return None
+    if user:
+        # link Google to the existing account with the same (Google-verified) email.
+        # Password signups never verified the address, so whoever registered it first
+        # may not be its owner: Google just proved ownership, so drop the old password
+        # and sign out every existing session. From now on it's a Google sign-in account.
+        session_manager.end_all_sessions(user.id, db)
+        user.hashed_password = None
+        user.google_id = google_id
+        user.profile_picture = picture
+        if not user.timezone or user.timezone == "UTC":
+            user.timezone = timezone
+    else:
+        user = User(email=email, name=name, google_id=google_id, profile_picture=picture, timezone=timezone)
+        db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 @router.get("/google/callback")
 async def google_callback(
     request: Request,
@@ -238,34 +275,9 @@ async def google_callback(
         picture = None
 
     try:
-        user = db.query(User).filter(User.google_id == google_id).first()
-        if not user:
-            user = find_user_by_email(db, email)
-            if user:
-                # link Google to the existing account with the same (Google-verified) email.
-                # Password signups never verified the address, so whoever registered it first
-                # may not be its owner: Google just proved ownership, so drop the old password
-                # and sign out every existing session. From now on it's a Google sign-in account.
-                session_manager.end_all_sessions(user.id, db)
-                user.hashed_password = None
-                user.google_id = google_id
-                user.profile_picture = picture
-                if not user.timezone or user.timezone == "UTC":
-                    user.timezone = timezone
-            else:
-                user = User(
-                    email=email,
-                    name=name,
-                    google_id=google_id,
-                    profile_picture=picture,
-                    timezone=timezone,
-                )
-                db.add(user)
-            db.commit()
-            db.refresh(user)
-        elif timezone != "UTC" and user.timezone != timezone:
-            user.timezone = timezone
-            db.commit()
+        user = link_google_user(db, google_id, email, name, picture, timezone)
+        if user is None:
+            return _frontend_redirect(config.FRONTEND_ERROR_PATH)
 
         if user.is_active is False:
             return _frontend_redirect(config.FRONTEND_ERROR_PATH)
