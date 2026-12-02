@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, googleLoginUrl } from "../lib/api";
+import { api } from "../lib/api";
 import { clearUserData } from "./storage";
 import { broadcastAuth, onAuthEvent } from "./session-sync";
 
 const AuthContext = createContext(null);
-const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+export const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -115,9 +115,6 @@ export function AuthProvider({ children }) {
     return u;
   }, []);
 
-  const googleLogin = useCallback(() => {
-    window.location.assign(googleLoginUrl(tz()));
-  }, []);
 
   const logout = useCallback(async () => {
     try {
@@ -140,8 +137,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, googleLogin, logout, forget, verify }),
-    [user, loading, login, register, googleLogin, logout, forget, verify]
+    () => ({ user, loading, login, register, logout, forget, verify }),
+    [user, loading, login, register, logout, forget, verify]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

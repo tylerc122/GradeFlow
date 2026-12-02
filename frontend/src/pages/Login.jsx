@@ -8,7 +8,7 @@ import { safeFrom } from "../lib/nav";
 
 
 export default function Login() {
-  const { login, googleLogin } = useAuth();
+  const { login} = useAuth();
   const nav = useNavigate();
   const loc = useLocation();
   const [params] = useSearchParams();
@@ -52,7 +52,7 @@ export default function Login() {
         </>
       }
     >
-      <GoogleButton onClick={googleLogin} />
+      <GoogleButton />
       <div className="auth-or">or with email</div>
       <form className="auth-form" onSubmit={submit} noValidate>
         <div className="field">

@@ -77,5 +77,5 @@ export async function api(path, { method = "GET", json, body, headers = {}, sign
 
 export const isAuthError = (err) => err instanceof ApiError && (err.status === 401 || err.status === 403);
 
-export const googleLoginUrl = (timezone) =>
-  `${API_BASE}/api/auth/google/login?timezone=${encodeURIComponent(timezone)}`;
+/** Where the Google sign-in form posts. A POST, so only our own pages can start the flow. */
+export const GOOGLE_LOGIN_ACTION = `${API_BASE}/api/auth/google/login`;
