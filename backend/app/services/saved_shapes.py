@@ -5,8 +5,9 @@ Everything a client sends is rebuilt from known keys with bounded sizes: unknown
 wrong types are a 400. The summary (overall grade, assignment counts, per-category grades) is what
 list views and dashboard stats read, so they never load raw_data or every assignment.
 """
+import json
 import math
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -29,7 +30,7 @@ def bad_request(detail: str):
     raise HTTPException(status_code=400, detail=detail)
 
 
-def clean_str(value: Any, field: str, max_len: int = MAX_SHORT_STR, default: Optional[str] = None) -> Optional[str]:
+def clean_str(value: Any, field: str, max_len: int = MAX_SHORT_STR, default: str | None = None) -> str | None:
     if value is None:
         return default
     if not isinstance(value, str):
@@ -39,7 +40,7 @@ def clean_str(value: Any, field: str, max_len: int = MAX_SHORT_STR, default: Opt
     return value
 
 
-def clean_bool(value: Any, field: str) -> Optional[bool]:
+def clean_bool(value: Any, field: str) -> bool | None:
     if value is None:
         return None
     if not isinstance(value, bool):
@@ -184,8 +185,6 @@ def clean_results(raw: Any) -> dict:
 
 def check_total_size(data: Any):
     """A single save, everything included, stays under MAX_SAVE_BYTES."""
-    import json
-
     try:
         size = len(json.dumps(data, separators=(",", ":"), allow_nan=False))
     except (TypeError, ValueError, RecursionError):
@@ -201,7 +200,7 @@ def clean_raw_data(value: Any, default: str) -> str:
 
 # summaries
 
-def _num(value: Any) -> Optional[float]:
+def finite(value: Any) -> float | None:
     """A finite float from a stored value, or None (old rows can hold anything, \"nan\" included)."""
     if isinstance(value, bool):
         return None
@@ -212,15 +211,13 @@ def _num(value: Any) -> Optional[float]:
     return n if math.isfinite(n) else None
 
 
-finite = _num
 
-
-def category_grade(assignments) -> Optional[float]:
+def category_grade(assignments) -> float | None:
     earned = possible = 0.0
     for a in assignments or []:
         if not isinstance(a, dict):
             continue
-        s, t = _num(a.get("score", 0) or 0), _num(a.get("total_points", 0) or 0)
+        s, t = finite(a.get("score", 0) or 0), finite(a.get("total_points", 0) or 0)
         if s is None or t is None:
             continue
         earned += s
@@ -231,7 +228,7 @@ def category_grade(assignments) -> Optional[float]:
     return grade if math.isfinite(grade) else None
 
 
-def build_summary(results: Optional[dict], categories: list[dict]) -> dict:
+def build_summary(results: dict | None, categories: list[dict]) -> dict:
     """Small, bounded view of a grade calculation for lists and stats."""
     results = results if isinstance(results, dict) else {}
     manual = results.get("manual_grades") if isinstance(results.get("manual_grades"), list) else []
@@ -257,3 +254,57 @@ def build_summary(results: Optional[dict], categories: list[dict]) -> dict:
             "assignment_count": real,
         })
     return {"results": light, "assignment_count": total, "categories": cats}
+
+
+# reading stored rows back. Old rows can hold anything (strings, "nan", 1e309, wrong types),
+# so every reader is defensive and nothing here ever raises
+
+def json_safe(value: Any, depth: int = 0) -> Any:
+    """
+    Stored JSON with every non-finite float turned into None. Postgres keeps 1e309 as a number and
+    it loads back as inf, which the JSON encoder refuses, so one bad old row would 500 a whole list.
+    """
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if depth > 20:
+        return None
+    if isinstance(value, dict):
+        return {k: json_safe(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return [json_safe(v, depth + 1) for v in value]
+    return value
+
+
+def summary_of(calc) -> dict:
+    """A calculation's summary, rebuilt from its results for rows written before summaries existed."""
+    return calc.summary if isinstance(calc.summary, dict) else build_summary(calc.results, [])
+
+
+def summary_results(s: dict) -> dict:
+    r = s.get("results")
+    return r if isinstance(r, dict) else {}
+
+
+def summary_grade(s: dict) -> float | None:
+    """The overall grade as a finite float, or None."""
+    return finite(summary_results(s).get("overall_grade", 0) or 0)
+
+
+def shown_grade(s: dict) -> Any:
+    """overall_grade as the client sent it when that is a finite number or numeric string, else 0."""
+    v = summary_results(s).get("overall_grade", 0)
+    return v if finite(v) is not None else 0
+
+
+def summary_categories(s: dict) -> list[dict]:
+    c = s.get("categories")
+    return [x for x in c if isinstance(x, dict)] if isinstance(c, list) else []
+
+
+def summary_category_grade(cat: dict) -> float | None:
+    return finite(cat.get("grade")) if cat.get("grade") is not None else None
+
+
+def summary_count(s: dict) -> int:
+    n = s.get("assignment_count", 0)
+    return n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 10**6 else 0

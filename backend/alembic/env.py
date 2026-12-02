@@ -7,7 +7,7 @@ from alembic import context
 
 # only the database settings matter here, so the migration container doesn't need the app's secrets
 os.environ.setdefault("GF_MIGRATIONS_ONLY", "1")
-from app.database.database import SQLALCHEMY_DATABASE_URL
+from app.config import DATABASE_URL
 from app.database.models import Base
 
 # Alembic Config object
@@ -19,7 +19,7 @@ if config.config_file_name is not None:
 
 # Set the database URL in the alembic configuration
 # configparser treats % as interpolation, so escape it (url-encoded passwords)
-config.set_main_option("sqlalchemy.url", SQLALCHEMY_DATABASE_URL.replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 # Add your model's MetaData object here for 'autogenerate' support
 target_metadata = Base.metadata
