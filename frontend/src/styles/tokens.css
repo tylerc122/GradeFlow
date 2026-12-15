@@ -1,15 +1,4 @@
 /*
- * GradeFlow design tokens.
- *
- * The objects it borrows from: a teacher's record book (pale ledger rules, columns of
- * numbers), a registrar's transcript (one plain institutional typeface, tabular figures),
- * and the red pen that writes the grade at the top of a returned exam.
- *
- * Three ink roles and nothing else: blue-black ink for text and controls, ledger green for
- * rules and paper, red pen for the one mark that matters on a screen (your grade, what you
- * need, focus). No soft shadows; surfaces are separated by rules and whitespace.
- */
-/*
  * A stand-in sized to Libre Franklin, used for the moment before the web font arrives, so the
  * swap doesn't re-wrap headings or widen numbers (measured: Franklin is 4.2% wider than Arial at
  * regular weight, 0.9% at bold, with a 0.97/0.25 ascent/descent). Overrides scale with size-adjust.
@@ -65,11 +54,11 @@
   --sp-16: 64px;
   --sp-24: 96px;
 
-  /* small radii: paper has corners */
-  --radius-sm: 3px;
-  --radius: 5px;
-  --radius-lg: 7px;
-  --radius-xl: 10px;
+  /* Controls and paper corners */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
 
   /* motion (animate skill: strong ease-out for UI, ease-in-out for on-screen moves) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -80,39 +69,40 @@
   --dur: 200ms;
   --dur-slow: 260ms;
 
-  --nav-h: 56px;
-  --content-max: 1120px;
+  --nav-h: 76px;
+  --content-max: 1240px;
   --rule: 1px solid var(--line);
 }
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  /* paper: a breath of ledger green, not cream */
-  --bg: oklch(0.982 0.0045 150);
-  --bg-elev: oklch(0.993 0.003 150);
-  --bg-sunken: oklch(0.963 0.007 155);
-  --bg-hover: oklch(0.952 0.009 158);
-  --line: oklch(0.9 0.016 165);
-  --line-strong: oklch(0.82 0.02 168);
-  /* ink: blue-black, like a ballpoint */
-  --text: oklch(0.255 0.028 262);
-  --text-2: oklch(0.45 0.022 258);
-  --text-3: oklch(0.585 0.016 252);
-  --ink: oklch(0.255 0.028 262);
-  --ink-hover: oklch(0.33 0.03 262);
-  --on-ink: oklch(0.985 0.004 150);
-  --rule-ink: var(--ink);
+  --bg: #f8f8ef;
+  --bg-elev: #fffefa;
+  --bg-sunken: #eff3fc;
+  --bg-hover: #e9effe;
+  --line: #d1d9e7;
+  --line-strong: #b0bed7;
+  --text: #192441;
+  --text-2: #42516c;
+  --text-3: #55627a;
+  --ink: #192441;
+  --ink-hover: #2a3b64;
+  --on-ink: #fffefa;
+  --rule-ink: #314466;
+  --blue: #234ad5;
+  --marker: #ffdf58;
+  --grid: #49669112;
+  --paper-shadow: 0 2px 3px #1428580a, 0 4px 0 -1px #fdfcf3, 0 5px 0 -1px #bfcbe1, 0 12px 26px -12px #16275624;
 
   /* red pen */
   --pen: oklch(0.545 0.19 27);
   --pen-soft: oklch(0.955 0.025 27);
   --pen-text: oklch(0.5 0.18 27);
 
-  /* kept names so components don't fork: the accent IS the pen */
-  --accent: var(--pen);
-  --accent-soft: var(--pen-soft);
-  --accent-text: var(--pen-text);
+  --accent: var(--blue);
+  --accent-soft: #e7eeff;
+  --accent-text: var(--blue);
   --on-accent: oklch(0.985 0.006 27);
   --focus: oklch(0.52 0.14 258);
 
@@ -134,28 +124,30 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  /* the same book under a desk lamp: ink-blue paper, chalky text */
-  --bg: oklch(0.19 0.014 258);
-  --bg-elev: oklch(0.215 0.015 258);
-  --bg-sunken: oklch(0.17 0.013 258);
-  --bg-hover: oklch(0.25 0.016 258);
-  --line: oklch(0.29 0.014 255);
-  --line-strong: oklch(0.37 0.016 255);
-  --text: oklch(0.935 0.008 230);
-  --text-2: oklch(0.74 0.012 240);
-  --text-3: oklch(0.585 0.013 245);
-  --ink: oklch(0.935 0.008 230);
-  --ink-hover: oklch(0.86 0.01 230);
-  --on-ink: oklch(0.2 0.015 258);
-  --rule-ink: oklch(0.62 0.014 245);
+  --bg: #151d35;
+  --bg-elev: #202c49;
+  --bg-sunken: #19243e;
+  --bg-hover: #2a395d;
+  --line: #3b4a6b;
+  --line-strong: #56698e;
+  --text: #f5f5ed;
+  --text-2: #c7d1e7;
+  --text-3: #acb9d4;
+  --ink: #f5f5ed;
+  --ink-hover: #dce5ff;
+  --on-ink: #151d35;
+  --rule-ink: #93a6cd;
+  --blue: #a5baff;
+  --accent-soft: #2c4071;
+  --grid: #98b9ff0d;
+  --paper-shadow: 0 4px 0 -1px #26334f, 0 5px 0 -1px #465878, 0 12px 26px -12px #080c2299;
 
   --pen: oklch(0.7 0.155 26);
   --pen-soft: oklch(0.3 0.055 26);
   --pen-text: oklch(0.76 0.13 26);
 
-  --accent: var(--pen);
-  --accent-soft: var(--pen-soft);
-  --accent-text: var(--pen-text);
+  --accent: var(--blue);
+  --accent-text: var(--blue);
   --on-accent: oklch(0.2 0.03 26);
   --focus: oklch(0.76 0.11 250);
 
@@ -173,4 +165,8 @@
   --shadow-lg: 0 20px 48px -20px oklch(0 0 0 / 0.6), 0 0 0 1px oklch(1 0 0 / 0.06);
   --highlight-edge: none;
   --scrim: oklch(0.1 0.01 258 / 0.6);
+}
+
+@media (max-width: 520px) {
+  :root { --nav-h: 62px; }
 }

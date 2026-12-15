@@ -845,3 +845,43 @@ input[type="checkbox"] {
 .btn-primary:disabled {
   opacity: 0.32;
 }
+
+/* A bound sheet for editable work. Summary slips use the same paper edge. */
+.paper {
+  min-width: 0;
+  padding: clamp(18px, 2.7vw, 36px);
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--paper-shadow);
+}
+.bound {
+  position: relative;
+  border-radius: 5px var(--radius-lg) var(--radius-lg) 5px;
+  padding-left: clamp(32px, 4vw, 52px);
+}
+.bound::before {
+  content: "";
+  position: absolute;
+  inset: 18px auto 16px -12px;
+  width: 36px;
+  pointer-events: none;
+  background: linear-gradient(175deg, transparent 36%, #697991 38%, #d6e1ee 43%, #2c3b55 51%, #192440 55%, transparent 57%) 0 0/30px 30px repeat-y,
+    radial-gradient(circle at 23px 14px, #172147 4px, #bbc2ce 5px, transparent 6px) 0 0/100% 30px;
+}
+.app-main .btn-primary {
+  background: #244bda;
+  color: white;
+  box-shadow: 0 2px #142f96;
+}
+.app-main .btn-primary:enabled:hover, .app-main a.btn-primary:hover { background: #173fca; }
+.app-main .btn-primary:disabled { background: var(--bg-hover); color: var(--text-3); box-shadow: none; opacity: 1; }
+.app-main .btn:not(.btn-sm,.btn-lg) { height: 40px; }
+.app-main :is(.text-btn,.link) { color: var(--blue); }
+.app-main .btn-ghost:hover { background: var(--bg-hover); }
+@media (max-width: 560px) {
+  .paper { padding: 18px 14px; }
+  .bound { padding-left: 24px; }
+  .bound::before { transform: scaleX(.7); }
+  input.input, select.select, textarea.textarea { font-size: 16px; }
+}

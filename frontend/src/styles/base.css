@@ -138,9 +138,9 @@ button {
 }
 
 .page-title {
-  font-size: var(--text-3xl);
-  font-weight: 650;
-  letter-spacing: -0.022em;
+  font-size: clamp(32px, 4.2vw, 52px);
+  font-weight: 770;
+  letter-spacing: -.053em;
 }
 
 @media (max-width: 560px) {
@@ -192,6 +192,9 @@ button {
 /* main always fills the first screen, so the footer starts below the fold and never rides up
    and down while a lazy page, its data, or a filtered list changes the height above it */
 .app-main {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
   flex: 1;
   display: flex;
   flex-direction: column;

@@ -21,20 +21,22 @@
 
 .logo {
   display: inline-flex;
-  align-items: flex-start;
-  gap: 1px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  font-size: 17px;
+  align-items: center;
+  gap: 8px;
+  font-weight: 830;
+  letter-spacing: -.055em;
+  font-size: 23px;
 }
 
-.logo-tick {
-  margin-top: -2px;
-  fill: none;
-  stroke: var(--pen);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.nav .btn { height: 36px; padding-inline: 16px; }
+.nav .nav-link { font-size: 14px; }
+.nav .nav-link.active { color: var(--blue); }
+.nav .nav-underline { background: var(--blue); height: 3px; }
+.nav .avatar { background: var(--marker); color: #192441; font-weight: 750; border: none; }
+@media (max-width: 480px) {
+  .nav-inner { gap: 8px; }
+  .logo { font-size: 20px; gap: 5px; }
+  .logo img { width: 30px; height: 30px; }
 }
 
 .nav-brand {

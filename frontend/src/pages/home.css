@@ -1,37 +1,3 @@
-/* Only the landing page gets the graph paper and blue ink. */
-body:has(.home) {
-  --bg: #f8f8ef;
-  --text: #192441;
-  --text-2: #42516c;
-  --text-3: #55627a;
-  --line: #ccd2d9;
-  --blue: #254cdc;
-  --marker: #ffdf58;
-  --grid: #49669112;
-  --content-max: 1240px;
-  --nav-h: 76px;
-}
-[data-theme="dark"] body:has(.home) {
-  --bg: #151d35;
-  --text: #f5f5ed;
-  --text-2: #c7d1e7;
-  --text-3: #acb9d4;
-  --line: #3b4661;
-  --blue: #a5baff;
-  --grid: #98b9ff0d;
-  --bg-elev: #202c49;
-  --line-strong: #526289;
-}
-body:has(.home) .nav { background: var(--bg); }
-body:has(.home) .logo { font-size: 23px; font-weight: 850; letter-spacing: -.06em; }
-body:has(.home) .logo-tick { stroke: var(--blue); width: 18px; height: 15px; }
-body:has(.home) .nav .btn { border-radius: 10px; height: 36px; padding-inline: 16px; }
-body:has(.home) .nav-link { font-size: 14px; }
-body:has(.home) .app-main {
-  background-image: linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
 .home-work {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -104,13 +70,6 @@ body:has(.home) .app-main {
     8px 12px 0 -2px #3458d9, 10px 17px 32px #0b184735;
 
 }
-.binding {
-  position: absolute;
-  inset: 18px auto 16px -12px;
-  width: 36px;
-  background: linear-gradient(175deg,transparent 36%,#697991 38%,#d6e1ee 43%,#2c3b55 51%,#192440 55%,transparent 57%) 0 0/30px 30px repeat-y,
-    radial-gradient(circle at 23px 14px, #172147 4px, #bbc2ce 5px,transparent 6px) 0 0/100% 30px;
-}
 .sticker {
   position: absolute;
   top: -36px;
@@ -180,7 +139,6 @@ body:has(.home) .app-main {
   .sticker { right: -5px; }
 }
 @media (max-width: 520px) {
-  body:has(.home) { --nav-h: 62px; }
   .home-work { padding-top: 38px; gap: 60px; }
   .home .lede h1 { font-size: 11vw; }
   .lede-sub { margin: 24px 0 18px; }
@@ -189,7 +147,6 @@ body:has(.home) .app-main {
   .start-actions .btn { padding-inline: 12px; font-size: 14px; }
   .sample-btn { font-size: 13px; }
   .home .sheet { padding: 28px 12px 18px 24px; margin: 0 6px; }
-  .binding { transform: scaleX(.72); }
   .sticker { top: -36px; right: 0; }
   .sticker svg { width: 50px; height: 50px; }
   .sheet-head { gap: 6px; margin-bottom: 16px; }

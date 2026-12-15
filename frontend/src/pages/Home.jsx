@@ -58,8 +58,7 @@ function Worksheet() {
   const setAvg = (id, v) => /^\d{0,3}(\.\d{0,2})?$/.test(v) && setAvgs((s) => ({ ...s, [id]: v }));
 
   return (
-    <section className="sheet" aria-labelledby={`${ids}-t`}>
-      <span className="binding" aria-hidden="true" />
+    <section className="sheet bound" aria-labelledby={`${ids}-t`}>
       <span className="sticker" aria-hidden="true"><Face /></span>
       <header className="sheet-head">
         <div>
