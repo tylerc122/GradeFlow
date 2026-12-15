@@ -41,15 +41,21 @@ export default function CategorySetup({ categories, onChange, showErrors }) {
 
       {categories.length === 0 && (
         <div className="presets">
-          <span className="faint">Start from a common setup:</span>
+          <span className="faint">Start with an example</span>
           {PRESETS.map((p) => (
             <button
               key={p.label}
               type="button"
-              className="chip"
+              className="preset"
+              aria-label={p.cats.map(([name, weight]) => `${name} ${weight}%`).join(", ")}
               onClick={() => onChange(p.cats.map(([name, weight]) => ({ _id: catId(), name, weight: String(weight), assignments: [] })))}
             >
-              {p.label}
+              <span>{p.label}</span>
+              <span className="preset-split" aria-hidden="true">
+                {p.cats.map(([name, weight]) => (
+                  <span key={name} style={{ flex: weight }}>{weight}%</span>
+                ))}
+              </span>
             </button>
           ))}
         </div>

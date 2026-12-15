@@ -245,3 +245,29 @@
     width: 4rem;
   }
 }
+
+.gpa-courses.paper { padding-block: 18px; border-top: 1px solid var(--line); }
+.gpa-summary.paper { border-top: 6px solid var(--marker); padding: 24px; }
+.gpa-stat .gpa-stat-value { color: var(--blue); font-weight: 780; letter-spacing: -.05em; }
+.gpa-stat .gpa-stat-label { font-size: 14px; color: var(--text-2); }
+.gpa-courses .course { padding-block: 10px; }
+.gpa-courses .course-grade, .gpa-courses .course-credits {
+  background-color: var(--bg-sunken);
+  color: var(--blue);
+  font-weight: 650;
+  min-height: 36px;
+}
+.gpa-courses-foot .btn { color: var(--blue); }
+.gpa-empty .muted { color: var(--text); font-size: 22px; font-weight: 700; letter-spacing: -.035em; }
+@media (max-width: 940px) {
+  .gpa-layout { grid-template-columns: minmax(0,1fr); }
+  .gpa-summary.paper { position: static; order: -1; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 16px; gap: 14px; }
+  .gpa-summary .divider { display: none; }
+  .gpa-save { grid-column: 1 / -1; }
+  .gpa-stat-value { flex-wrap: wrap; gap: 6px; font-size: clamp(26px,6vw,36px); }
+}
+@media (max-width: 600px) {
+  .course-list .course { grid-template-columns: minmax(0, 1fr) 50px 92px; gap: 6px; }
+  .course-list .course-grade { padding-left: 6px; padding-right: 18px; font-size: 14px; }
+  .course-list .course-credits { padding-inline: 4px; text-align: center; }
+}

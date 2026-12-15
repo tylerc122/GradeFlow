@@ -137,7 +137,7 @@ function Summary({ categories, state, toggleWhatIf }) {
   const scenario = hasScenario(state);
 
   return (
-    <aside className="summary" aria-label="Grade summary">
+    <aside className="summary paper" aria-label="Grade summary">
       <div className="summary-top">
         <span className="summary-label">{state.whatIfMode ? "What-if grade" : "Current grade"}</span>
         {state.whatIfMode && scenario && <Delta value={shown != null && real != null ? shown - real : null} />}
@@ -389,7 +389,7 @@ function ManualResults({ state, setManualGrade }) {
 
   return (
     <div className="results results-manual">
-      <aside className="summary" aria-label="Grade summary">
+      <aside className="summary paper" aria-label="Grade summary">
         <span className="summary-label">{isGPA ? "Weighted grade points" : "Weighted grade"}</span>
         <div className="summary-grade" data-tone={isGPA ? gradeTone(value != null ? value * 25 : null) : gradeTone(value)}>
           <AnimatedNumber value={value} decimals={2} suffix={isGPA ? "" : "%"} className="summary-number" />
@@ -397,7 +397,7 @@ function ManualResults({ state, setManualGrade }) {
         </div>
         <p className="summary-points faint">{isGPA ? "On the 4.0 scale" : "Weighted by your category weights"}</p>
       </aside>
-      <div className="cats">
+      <div className="cats paper bound">
         <section className="manual-results">
           <h3 className="manual-results-title">Your grades by category</h3>
           <ul>
@@ -459,7 +459,7 @@ export default function Results() {
   return (
     <div className="results">
       <Summary categories={state.categories} state={state} toggleWhatIf={calc.toggleWhatIf} />
-      <div className="cats">
+      <div className="cats paper bound">
         {state.categories.map((c, i) => (
           <CategoryBlock key={c.name} category={c} categories={state.categories} ctx={ctx} index={i} />
         ))}

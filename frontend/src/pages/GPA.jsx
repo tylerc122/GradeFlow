@@ -132,12 +132,12 @@ export default function GPA() {
       <header className="page-head">
         <div>
           <h1 className="page-title">GPA calculator</h1>
-          <p className="page-sub">List your courses with their credits and final letter grades. Tick the ones in your major to get that GPA too.</p>
+          <p className="page-sub">Enter credits and grades for each course. Check Major to track that GPA separately.</p>
         </div>
       </header>
 
       <div className="gpa-layout">
-        <section className="gpa-courses" aria-label="Courses">
+        <section className="gpa-courses paper bound" aria-label="Courses">
           {(g.courses.length > 0 || pending) && (
             <div className="course course-head" aria-hidden>
               <span>Course</span>
@@ -169,7 +169,7 @@ export default function GPA() {
           )}
           {g.courses.length === 0 && !pending && (
             <div className="gpa-empty">
-              <p className="muted">No courses yet. Add your first one, or start with a few blank rows.</p>
+              <p className="muted">How many classes are you taking?</p>
               <Button
                 variant="secondary"
                 size="sm"
@@ -177,7 +177,7 @@ export default function GPA() {
                   for (let i = 0; i < 4; i++) g.add();
                 }}
               >
-                Add 4 rows
+                Start with 4 courses
               </Button>
             </div>
           )}
@@ -193,7 +193,7 @@ export default function GPA() {
           </div>
         </section>
 
-        <aside className="gpa-summary" aria-label="Your GPA">
+        <aside className="gpa-summary paper" aria-label="Your GPA">
           <Stat label="Overall GPA" value={g.overall?.gpa ?? null} sub={g.overall ? `${+g.overall.credits.toFixed(2)} credits counted` : "Add a course"} />
           <hr className="divider" />
           <Stat

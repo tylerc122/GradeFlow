@@ -424,6 +424,7 @@ input[type="checkbox"] {
 }
 
 .switch::after {
+  pointer-events: none;
   content: "";
   position: absolute;
   top: 2px;

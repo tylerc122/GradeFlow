@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
 /**
@@ -23,7 +24,7 @@ export default function Stepper({ steps, current, onJump, skipped = [] }) {
                 aria-current={state === "current" ? "step" : undefined}
               >
                 <span className="stepper-n tnum" aria-hidden>
-                  {i + 1}
+                  {canJump ? <Check size={15} strokeWidth={3} /> : i + 1}
                 </span>
                 <span className="stepper-label">{label}</span>
                 {isSkipped && <span className="visually-hidden"> (skipped)</span>}

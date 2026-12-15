@@ -469,3 +469,21 @@
     grid-column: 1 / -1;
   }
 }
+
+.results .summary {
+  border-top: 6px solid var(--marker);
+  padding: 22px;
+}
+.results .summary-label { font-size: 15px; color: var(--text-2); }
+.results .summary-number { font-size: clamp(34px, 4vw, 48px); font-weight: 770; color: var(--blue); }
+.results .summary-grade { flex-wrap: wrap; }
+.results .cats { align-content: start; gap: 18px; padding-block: 16px 28px; }
+.cats .cat { border-top: 1px solid var(--line); }
+.cats .cat:first-child { border-top: 0; }
+.cat .cat-name { font-weight: 720; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.cat .cat-grade { color: var(--blue); }
+.cat .cat-bar { height: 5px; border-radius: 3px; overflow: hidden; }
+@media (max-width: 560px) {
+  .results .summary { padding: 16px; }
+  .results .cats { gap: 10px; }
+}

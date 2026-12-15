@@ -219,7 +219,7 @@ export default function Calculator() {
 
       <Stepper steps={STEPS} current={step} onJump={go} skipped={state.mode === "manual" ? [2] : []} />
 
-      <div className="calc-stage" aria-busy={busy || undefined}>
+      <div className={isResults ? "calc-stage" : "calc-stage paper bound"} aria-busy={busy || undefined}>
         {/* The old step leaves at once and the new one slides in from the side you're going,
             while the tab underline travels: no blank gap waiting on an exit. */}
         <motion.div

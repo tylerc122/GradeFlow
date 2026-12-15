@@ -227,12 +227,12 @@ function EditorSkeleton({ preview }) {
         </div>
       </header>
       <div className="results" aria-hidden>
-        <div className="summary summary-skel">
+        <div className="summary paper summary-skel">
           <span className="skeleton skel-label" />
           <span className="skeleton skel-figure" />
           <span className="skeleton skel-line" />
         </div>
-        <div className="cats">
+        <div className="cats paper bound">
           {Array.from({ length: cats }, (_, i) => (
             <section key={i} className="cat cat-skel" style={{ "--rows": rows }}>
               <span className="skeleton skel-line" />
