@@ -137,3 +137,9 @@
     font-size: clamp(5rem, 2rem + 16vw, 7rem);
   }
 }
+
+.nf .nf-title { font-weight: 750; letter-spacing: -.045em; }
+.nf .nf-actions { flex-wrap: wrap; }
+.nf .nf-margin { transform: none; }
+.nf-ledger { table-layout: fixed; }
+.nf .nf-path { overflow-wrap: anywhere; }

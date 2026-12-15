@@ -95,3 +95,13 @@
     color: var(--text);
   }
 }
+
+.auth { grid-template-columns: minmax(0, 460px); align-content: start; padding-top: clamp(38px, 8vh, 104px); }
+.auth-card.paper { width: 100%; }
+.auth-card .auth-title { font-size: clamp(28px, 4vw, 36px); font-weight: 760; letter-spacing: -.045em; }
+.auth-card .input { height: 44px; }
+.auth-card .label { font-weight: 650; color: var(--text); }
+.auth-card .auth-sub { font-size: 15px; }
+.auth-card > img { position: absolute; right: 20px; top: -22px; transform: rotate(8deg); }
+.auth .auth-foot a { color: var(--blue); }
+.auth .auth-foot { text-align: center; }

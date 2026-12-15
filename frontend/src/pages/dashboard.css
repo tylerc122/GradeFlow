@@ -316,3 +316,22 @@
   display: block;
   height: 18px;
 }
+
+.dash-grid .dash-classes { border-top: 1px solid var(--line); padding-block: 26px; }
+.dash-grid .dash-block-head h2 { font-weight: 750; font-size: 22px; letter-spacing: -.04em; }
+.dash-grid .dash-more { color: var(--blue); font-weight: 650; }
+.dash-grid .dash-more:hover { text-decoration: underline; }
+.dash-grid .dash-side { border-top: 6px solid var(--marker); padding: 22px; gap: 24px; }
+.dash-side .dash-block { border-top: 1px solid var(--line); padding-top: 22px; }
+.dash-side .dash-block:first-child { border: none; padding: 0; }
+.dash-side .dash-gpa-val, .dash-avg .roll { color: var(--blue); font-weight: 750; }
+.dash-side .trend-line { stroke: var(--blue); stroke-width: 3; }
+.dash-side .trend-dot { fill: var(--blue); }
+.dash-classes .dash-class { padding-block: 17px; font-weight: 650; }
+.dash-account { margin-top: 56px; padding-block: 22px; }
+@media (max-width: 600px) {
+  .dash-table .dash-col-date { display: none; }
+  .dash-classes .dash-class { white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+  .dash-classes .dash-avg { font-size: 16px; }
+  .dash .dash-grid { gap: 24px; }
+}

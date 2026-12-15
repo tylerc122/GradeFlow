@@ -20,12 +20,11 @@ export default function About() {
 
   return (
     <div className="page container about">
-      <motion.h1 className="about-title" {...rise(0)}>
-        I got tired of doing my grade math by hand.
-      </motion.h1>
-
       <div className="about-grid">
-        <motion.div className="about-story" {...rise(1)}>
+        <motion.div className="about-story" {...rise(0)}>
+          <h1 className="about-title">
+            I got tired of doing my grade math by hand.
+          </h1>
           <p>
             My university uses Blackboard, and I found myself constantly checking my grades, rechecking them, and checking
             them one more time, each time by hand. It was tedious and redundant, and I wanted a faster way.
@@ -46,19 +45,14 @@ export default function About() {
           </Button>
         </motion.div>
 
-        <motion.aside className="about-me" {...rise(2)}>
+        <motion.aside className="about-me" {...rise(1)}>
           <figure>
             <img src="/me.jpg" alt="Tyler with his sister at their mom's graduation" width={960} height={720} loading="lazy" decoding="async" />
             <figcaption className="faint">My sister and me at our mom's graduation, celebrating her doctorate.</figcaption>
           </figure>
           <h2>Tyler Collo</h2>
           <p className="muted">
-            Computer Science student at GWU, currently working at{" "}
-            <a className="link" href="https://www.capitalone.com/" target="_blank" rel="noopener noreferrer">
-              Capital One
-            </a>
-            . I'm into game and web development and AI, and when I'm not coding I'm at the piano, playing video games, or
-            reading.
+            I study computer science at GW. When I’m away from my laptop, I’m usually at the piano or reading.
           </p>
           <ul className="about-links">
             {LINKS.map((l) => (

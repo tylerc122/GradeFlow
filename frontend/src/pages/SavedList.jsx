@@ -115,7 +115,7 @@ export default function SavedList() {
       )}
 
       {!list && !error && (
-        <div className="saved-list" aria-busy="true">
+        <div className="saved-list paper bound" aria-busy="true">
           {Array.from({ length: Math.min(Math.max(expect, 1), 8) }, (_, i) => i).map((i) => (
             <div key={i} className="saved-row saved-skel">
               <span className="skeleton" style={{ width: "40%", height: 14 }} />
@@ -126,7 +126,7 @@ export default function SavedList() {
       )}
 
       {list && list.length === 0 && (
-        <div className="empty">
+        <div className="empty paper bound">
           <h2>Nothing saved yet</h2>
           <p className="muted">Run a calculation and hit Save. It'll show up here so you can come back to it before the next exam.</p>
           <Button variant="primary" to="/calculator">
@@ -136,7 +136,7 @@ export default function SavedList() {
       )}
 
       {list && list.length > 0 && (
-        <ul className="saved-list">
+        <ul className="saved-list paper bound">
           <AnimatePresence initial={false}>
             {shown.map((c, i) => {
               const g = savedGrade(c);
@@ -152,7 +152,7 @@ export default function SavedList() {
                   className="saved-item"
                 >
                   <Link to={`/grades/${c.id}`} className="saved-row" state={{ preview: c }} viewTransition>
-                    <span className="saved-main">
+                    <span className="saved-main course-tab">
                       <span className="saved-name">
                         {c.name}
                         {String(c.id) === lastViewed && <span className="badge">Last opened</span>}

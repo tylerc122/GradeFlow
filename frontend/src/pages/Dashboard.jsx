@@ -194,8 +194,8 @@ export default function Dashboard() {
         <div>
           <h1 className="page-title">Report card</h1>
           <p className="page-sub">
-            {user?.name ? `${user.name}, as of ` : "As of "}
-            {today}.
+            {user?.name ? `${user.name} · ` : ""}
+            {today}
           </p>
         </div>
         <Button variant="primary" icon={Plus} to="/calculator">
@@ -210,7 +210,7 @@ export default function Dashboard() {
       )}
 
       <div className="dash-grid">
-        <section className="dash-block dash-classes" aria-labelledby="dash-classes">
+        <section className="dash-block dash-classes paper bound" aria-labelledby="dash-classes">
           <div className="dash-block-head">
             <h2 id="dash-classes">Classes</h2>
             <Link to="/grades" className="dash-more" viewTransition>
@@ -255,7 +255,7 @@ export default function Dashboard() {
                 return (
                   <tr key={c.id}>
                     <th scope="row">
-                      <Link to={`/grades/${c.id}`} className="dash-class" state={{ preview: c }} viewTransition>
+                      <Link to={`/grades/${c.id}`} className="dash-class course-tab" state={{ preview: c }} viewTransition>
                         {c.name}
                       </Link>
                     </th>
@@ -303,7 +303,7 @@ export default function Dashboard() {
           </table>
         </section>
 
-        <div className="dash-side">
+        <div className="dash-side paper">
           <GpaBlock />
 
           <section className="dash-block" aria-labelledby="dash-trend">

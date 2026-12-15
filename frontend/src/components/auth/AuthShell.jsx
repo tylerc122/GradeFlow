@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { GOOGLE_LOGIN_ACTION } from "../../lib/api";
 import { tz, useAuth } from "../../state/auth";
+import { LogoMark } from "../ui/Logo";
 import "./auth.css";
 
 /**
@@ -32,11 +33,12 @@ export default function AuthShell({ title, sub, children, foot }) {
   return (
     <div className="auth">
       <motion.div
-        className="auth-card"
+        className="auth-card paper bound"
         initial={{ opacity: 0, y: reduce ? 0 : 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
       >
+        <LogoMark size={46} />
         <h1 className="auth-title">{title}</h1>
         {sub && <p className="auth-sub">{sub}</p>}
         {children}

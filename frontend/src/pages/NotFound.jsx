@@ -51,7 +51,7 @@ export default function NotFound() {
         </motion.span>
       </div>
 
-      <div className="nf-body">
+      <div className="nf-body paper bound">
         <h1 className="nf-title">This page isn't in the gradebook.</h1>
         <p className="nf-sub">The link might be old, or the calculation it pointed to got deleted.</p>
 

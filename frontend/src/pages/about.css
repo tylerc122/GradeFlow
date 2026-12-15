@@ -110,3 +110,27 @@
     max-width: 440px;
   }
 }
+
+.about .about-grid { margin-top: 0; }
+.about .about-title { font-size: clamp(38px, 4.6vw, 64px); font-weight: 765; letter-spacing: -.052em; color: var(--text); margin-bottom: 10px; }
+.about .about-story { font-size: clamp(16px, 1.35vw, 18px); }
+.about-me figure {
+  position: relative;
+  background: var(--bg-elev);
+  box-shadow: var(--paper-shadow);
+  padding: 12px 12px 16px;
+  border: 1px solid var(--line);
+}
+.about-me figure::before {
+  content: "";
+  position: absolute;
+  background: #ffdf58ce;
+  width: 29%;
+  height: 30px;
+  left: 35%;
+  top: -12px;
+  transform: rotate(-4deg);
+}
+.about-me figure img { border: none; border-radius: 0; }
+.about .about-me h2 { font-weight: 740; margin-top: 12px; }
+.about .about-links a { color: var(--blue); }
