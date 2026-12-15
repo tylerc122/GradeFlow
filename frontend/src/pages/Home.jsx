@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { ArrowRight, Laugh, Smile, Meh, CornerDownRight } from "lucide-react";
 import Button from "../components/ui/Button";
 import AnimatedNumber from "../components/ui/AnimatedNumber";
 import PenRing from "../components/ui/PenRing";
@@ -25,7 +26,7 @@ const num = (v) => (v === "" || v == null ? null : Number.isFinite(parseFloat(v)
 
 function Worksheet() {
   const [avgs, setAvgs] = useState(() => Object.fromEntries(COURSE.map((c) => [c.id, c.avg])));
-  const [finalScore, setFinalScore] = useState("");
+  const [finalScore, setFinalScore] = useState("88");
   const [target, setTarget] = useState("A-");
   const ids = useId();
 
@@ -45,29 +46,32 @@ function Worksheet() {
     const goal = LETTER_GRADES[target].minPercent;
     // the final is the only thing left: what average on it lands you on the goal
     const needed = ((goal * allWeight) / 100 - points) / (FINAL_WEIGHT / 100);
-    return { points, weight, soFar, overall: overall == null ? null : (overall / allWeight) * 100, needed };
+    return { soFar, overall: overall == null ? null : (overall / allWeight) * 100, needed };
   }, [avgs, finalScore, target]);
 
   const shown = math.overall ?? math.soFar;
   const letter = percentageToLetter(shown);
+  const Face = shown >= LETTER_GRADES[target].minPercent ? Laugh : shown < 70 ? Meh : Smile;
+  // A tenth below the cutoff could cost a letter grade. Ignore floating point noise at exact tenths.
+  const requiredScore = Math.ceil(math.needed * 10 - 1e-9) / 10;
 
   const setAvg = (id, v) => /^\d{0,3}(\.\d{0,2})?$/.test(v) && setAvgs((s) => ({ ...s, [id]: v }));
 
   return (
     <section className="sheet" aria-labelledby={`${ids}-t`}>
+      <span className="binding" aria-hidden="true" />
+      <span className="sticker" aria-hidden="true"><Face /></span>
       <header className="sheet-head">
         <div>
-          <h2 id={`${ids}-t`} className="sheet-course">
-            CSCI 2113 <span>Software Engineering</span>
-          </h2>
-          <p className="sheet-note">A sample class. Change any average, or type what you think you'll get on the final.</p>
+          <p className="sheet-note">Sample class</p>
+          <h2 id={`${ids}-t`}>Software Engineering</h2>
         </div>
         <div className="sheet-grade" aria-live="polite">
-          <span className="sheet-grade-label">{math.overall != null ? `With ${num(finalScore)} on the final` : "So far"}</span>
-          <span className="sheet-grade-row">
-            <AnimatedNumber value={shown} decimals={1} className="sheet-grade-num" />
-            {letter && <PenRing className="sheet-grade-letter">{letter}</PenRing>}
-          </span>
+          <span>{math.overall != null ? "Projected grade" : "Current grade"}</span>
+          <div className="sheet-grade-row">
+            <AnimatedNumber value={shown} suffix="%" />
+            {letter && <PenRing>{letter}</PenRing>}
+          </div>
         </div>
       </header>
 
@@ -86,7 +90,7 @@ function Worksheet() {
               Weight
             </th>
             <th scope="col" className="num">
-              Your average
+              Score (%)
             </th>
             <th scope="col" className="num">
               Points
@@ -106,6 +110,7 @@ function Worksheet() {
                   <input
                     id={`${ids}-${c.id}`}
                     className="cell-input"
+                    onFocus={(e) => e.target.select()}
                     inputMode="decimal"
                     value={avgs[c.id]}
                     onChange={(e) => setAvg(c.id, e.target.value)}
@@ -135,18 +140,14 @@ function Worksheet() {
             </td>
           </tr>
         </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">Total</th>
-            <td className="num">{math.weight + (num(finalScore) == null ? 0 : FINAL_WEIGHT)}%</td>
-            <td />
-            <td className="num">
-              {(math.points + (num(finalScore) == null ? 0 : (num(finalScore) * FINAL_WEIGHT) / 100)).toFixed(2)}
-            </td>
-          </tr>
-        </tfoot>
       </table>
-
+      <div className="exam-slide">
+        <label htmlFor={`${ids}-slider`}>Try a final score</label>
+        <input type="range" id={`${ids}-slider`} min="0" max="100"
+          value={Math.min(100, num(finalScore) ?? 0)}
+          aria-valuetext={`${num(finalScore) ?? 0}%`}
+          onChange={(event) => setFinalScore(event.target.value)} />
+      </div>
       <div className="sheet-need">
         <div className="sheet-need-q" role="group" aria-label="Target grade">
           <span>To finish with</span>
@@ -159,19 +160,8 @@ function Worksheet() {
           </span>
         </div>
         <p className="sheet-need-a" aria-live="polite">
-          {math.needed > 100 ? (
-            <>
-              you'd need <AnimatedNumber value={math.needed} decimals={1} className="sheet-need-num" /> on the final.{" "}
-              <span className="pen-text">Not happening without a curve.</span>
-            </>
-          ) : math.needed <= 0 ? (
-            <>
-              you could skip the final. <span className="faint">(Don't.)</span>
-            </>
-          ) : (
-            <>
-              you need <AnimatedNumber value={math.needed} decimals={1} className="sheet-need-num" /> on the final.
-            </>
+          {math.needed <= 0 ? "You’ve got it even with a zero." : (
+            <>You need <strong>{requiredScore.toFixed(1)}%</strong> on the final.{requiredScore > 100 && " That takes extra credit."}</>
           )}
         </p>
       </div>
@@ -196,39 +186,23 @@ function StartYours() {
 
   return (
     <section className="start" aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`} className="start-title">
-        Now yours
-      </h2>
-      <p className="start-how">
-        Open the class's <strong>Grades</strong> page on Blackboard, press <kbd className="kbd">{isMac ? "⌘" : "Ctrl"}</kbd>{" "}
-        <kbd className="kbd">A</kbd>, copy, and paste the lot here. The junk around the grades gets ignored.
-      </p>
-      <label htmlFor={id} className="visually-hidden">
-        Your pasted Blackboard grades
-      </label>
-      <textarea
-        id={id}
-        className="textarea start-paste"
-        placeholder="Paste your Grades page here"
-        spellCheck={false}
-        value={text}
-        maxLength={50000}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <div className="start-meta">
-        <span className="hint tnum">{lines ? `${lines} lines` : "Nothing pasted yet"}</span>
-        <button type="button" className="text-btn" onClick={() => setText(lines ? "" : SAMPLE)}>
-          {lines ? "Clear" : "Use sample grades"}
-        </button>
+      <h2 id={`${id}-t`} className="visually-hidden">Calculate your grade</h2>
+      <div className="paste-box">
+        <label htmlFor={id} className="visually-hidden">Your pasted Blackboard grades</label>
+        <textarea id={id} rows={3} placeholder={`Paste your Blackboard grades here  ${isMac ? "⌘" : "Ctrl + "}V`}
+          spellCheck={false} value={text} maxLength={50000} onChange={(e) => setText(e.target.value)} />
+        <div className="start-actions">
+          <button type="button" className="sample-btn" onClick={() => setText(lines ? "" : SAMPLE)}>
+            {lines ? `Clear (${lines} ${lines === 1 ? "line" : "lines"})` : "Try sample grades"}
+          </button>
+          <Button variant="primary" iconRight={ArrowRight} onClick={() => go("paste")} disabled={!lines}>
+            Calculate
+          </Button>
+        </div>
       </div>
-      <div className="start-actions">
-        <Button variant="primary" onClick={() => go("paste")} disabled={!lines}>
-          Work out my grade
-        </Button>
-        <button type="button" className="text-btn start-manual" onClick={() => go("manual")}>
-          No Blackboard? Type them in
-        </button>
-      </div>
+      <button type="button" className="start-manual" onClick={() => go("manual")}>
+        <CornerDownRight size={17} aria-hidden /> Enter grades manually
+      </button>
       {hasDraft && (
         <p className="hint start-resume">
           You have one in progress. <Link to="/calculator" className="link">Pick it back up</Link>
@@ -240,7 +214,7 @@ function StartYours() {
 
 const NOTES = [
   {
-    t: "Where your paste goes",
+    t: "Where do my grades go?",
     d: (
       <>
         To the server, once, to be read. Assignment names may go to OpenAI when a name doesn't give its category away.
@@ -250,15 +224,15 @@ const NOTES = [
     ),
   },
   {
-    t: "Not on Blackboard",
+    t: "What if I don’t use Blackboard?",
     d: <>Paste import only reads Blackboard. Type one grade per category instead (a percentage or a letter) and you still get the weighted total.</>,
   },
   {
-    t: "What-if",
+    t: "Can I try out different scores?",
     d: <>Try a score you haven't gotten yet, add an assignment that doesn't exist, or hide the quiz you'd rather forget. Turn it off and you're back to the real number.</>,
   },
   {
-    t: "GPA",
+    t: "Can I calculate my GPA?",
     d: (
       <>
         Courses, credits, letter grades. Tick the ones in your major and you get both GPAs.{" "}
@@ -269,41 +243,34 @@ const NOTES = [
     ),
   },
   {
-    t: "Saving",
+    t: "Can I save a class?",
     d: <>A free account keeps each class, so you can come back after the next exam and see how the semester's going.</>,
   },
-  { t: "Cost", d: <>Nothing. A student made it after doing this math by hand one too many times.</> },
+  { t: "Is it free?", d: <>Yep. I built it at GW because I kept doing this math by hand.</> },
 ];
 
 export default function Home() {
   const { user } = useAuth();
   return (
     <div className="home container">
-      <section className="lede">
-        <h1 className="lede-title">What do you need on the final?</h1>
-        <p className="lede-sub">
-          Paste your grades from Blackboard, tell it how your syllabus weights things, and it does the same math your
-          professor will at the end of the semester. Here's one already worked out.
-        </p>
-      </section>
-
       <div className="home-work">
+        <section className="lede">
+          <h1>What do I need<br /> on the final?</h1>
+          <p className="lede-sub">Copy your Grades page from Blackboard, paste it below and add the weights from your syllabus.</p>
+          <StartYours />
+        </section>
         <Worksheet />
-        <StartYours />
       </div>
-
       <section className="notes" aria-labelledby="notes-title">
-        <h2 id="notes-title" className="notes-title">
-          The fine print
-        </h2>
-        <dl className="notes-list">
+        <h2 id="notes-title">Class notes</h2>
+        <div className="notes-list">
           {NOTES.map((n) => (
-            <div key={n.t} className="note">
-              <dt>{n.t}</dt>
-              <dd>{n.d}</dd>
+            <div key={n.t}>
+              <h3>{n.t}</h3>
+              <p>{n.d}</p>
             </div>
           ))}
-        </dl>
+        </div>
         <p className="notes-more faint">
           {user ? (
             <>
